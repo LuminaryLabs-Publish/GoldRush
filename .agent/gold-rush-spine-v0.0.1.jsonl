@@ -1,0 +1,6 @@
+{"id":"entry","scope":"LuminaryLabs-Publish/GoldRush main only. No workflow changes or separate hosting.","goal":"Ship the playable Pages build with reproducible Nexus factories. Restore the Unity title audio and entrance. Qualify multiplayer, GPU performance and cinematic presentation in three passes each.","baseline":"12991ad0354c3261637ca7f813c73fdc91a4796d","read":["engine","network","frames","film","legacy"],"evidence":"docs/qualification.md"}
+{"id":"engine","state":"Nexus 0.0.7 ca2a2584b3d173b245a11101ecf7abd0c8fd968b. Native Frontier and Model sequences. 548 models, 12 galleries, 375 sections."}
+{"id":"network","state":"Separate peer, same-device and dedicated server evidence. Initial public guest timed out twice."}
+{"id":"frames","state":"Measure actual render intervals during foreground movement. Software renderer cannot certify GPU target."}
+{"id":"film","state":"Review cover separately from the rendered surface and underground routes."}
+{"id":"legacy","state":"Three original Git blobs verified, browser renditions and title curves implemented."}

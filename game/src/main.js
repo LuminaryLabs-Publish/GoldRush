@@ -1,0 +1,1 @@
+import './frontier/main.js'
