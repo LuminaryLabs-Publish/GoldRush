@@ -707,6 +707,7 @@ function frame() {
     aim,
     state.phase === "lobby" || screen === "results",
     screen === "start",
+    paused,
   );
   requestAnimationFrame(frame);
 }
@@ -735,6 +736,10 @@ async function boot() {
       advance(performance.now());
   }, 50);
   window.GoldRushHost = {
+    measureFrames: () => {
+      if (screen === "run" && !paused) view.trial.start();
+    },
+    getMeasurement: () => view.trial.result,
     getState: () =>
       structuredClone({
         screen,

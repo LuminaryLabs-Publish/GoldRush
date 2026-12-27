@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "stage": "node tools/stage.mjs",
     "proof:public": "node tools/proof/frontier-route.mjs",
-    "serve:online": "node server/railway.mjs"
+    "serve:online": "node server/railway.mjs",
+    "proof:desktop": "node tools/proof/frontier-route.mjs --desktop"
   },
   "dependencies": {
     "@fontsource/oswald": "6.0.1",

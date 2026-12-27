@@ -11,7 +11,7 @@ const cloth = surface("cloth");
 cloth.side = T.DoubleSide;
 const templates = new Map();
 // Build one indexed mesh per articulated part. All co-located details share a draw.
-function sculpt() {
+function sculpt(compact = false) {
   const pos = [],
     colors = [],
     idx = [];
@@ -27,6 +27,7 @@ function sculpt() {
     }
   }
   function profile(c, rows, n = 20, warp = null, x = 0, y = 0, z = 0, t = 0) {
+    if (compact) n = Math.max(4, Math.round(n * 0.56));
     const start = pos.length / 3;
     for (let i = 0; i < rows.length; i++) {
       const [h, w, d, shift = 0, tint = c] = rows[i];
@@ -47,7 +48,7 @@ function sculpt() {
     }
   }
   function oval(c, x, y, z, w, h, d, t = 0, n = 10) {
-    const m = n > 12 ? 10 : 6,
+    const m = compact ? 4 : n > 12 ? 10 : 6,
       rows = [];
     for (let j = 0; j <= m; j++) {
       const a = PI * (j / m - 0.5);
@@ -56,6 +57,7 @@ function sculpt() {
     profile(c, rows, n, null, x, y, z, t);
   }
   function cord(c, pts, rad, n = 6) {
+    if (compact) n = 4;
     const path = pts.map((p) => new T.Vector3(...p));
     let start = pos.length / 3,
       last;
@@ -100,12 +102,12 @@ function sculpt() {
   }
   return { profile, oval, cord, make };
 }
-function mannequin(t) {
+function mannequin(t, compact) {
   const g = new T.Group(),
     r = random(t.seed),
     { skin, beard, hat, coat, jaw, brim } = t;
   const red = t.bandit ? 0x6b291a : 0xb2381d;
-  let b = sculpt();
+  let b = sculpt(compact);
   const crease = (x, y, z, a) => [
     x * (1 + 0.025 * sin(9 * a + 3 * y)),
     y + 0.004 * cos(7 * a),
@@ -240,7 +242,7 @@ function mannequin(t) {
     b.oval(0xc89056, 0.143, 0.134 + 0.018 * i, 0.112, 0.0017, 0.005, 0.003);
   }
   const body = b.make(g, "body", 0, 0.966, 0);
-  b = sculpt();
+  b = sculpt(compact);
   b.profile(
     skin,
     [
@@ -382,7 +384,7 @@ function mannequin(t) {
     );
   }
   const head = b.make(body, "head", 0, 0.646, 0.006);
-  b = sculpt();
+  b = sculpt(compact);
   for (const i of [-1, 1]) {
     const x = i * 0.042;
     b.oval(0x592c25, x, 0, 0.103, 0.026, 0.011, 0.013);
@@ -392,7 +394,7 @@ function mannequin(t) {
     b.oval(0xffecb4, x + 0.001, 0.002, 0.123, 0.002, 0.002, 0.002);
   }
   b.make(head, "eyes", 0, 0.013);
-  b = sculpt();
+  b = sculpt(compact);
   for (const i of [-1, 1])
     b.cord(
       beard,
@@ -406,12 +408,12 @@ function mannequin(t) {
       9,
     );
   b.make(head, "brows", 0, 0.032);
-  b = sculpt();
+  b = sculpt(compact);
   b.oval(0x2b110c, 0, 0, 0, 0.033, 0.008, 0.01);
   b.oval(0xad5741, 0, -0.005, 0.002, 0.024, 0.004, 0.01);
   b.make(head, "mouth", 0, -0.064, 0.123);
   for (const i of [-1, 1]) {
-    b = sculpt();
+    b = sculpt(compact);
     b.profile(
       0x25313a,
       [
@@ -425,7 +427,7 @@ function mannequin(t) {
       crease,
     );
     const leg = b.make(g, "thigh" + i, i * 0.104, 0.899);
-    b = sculpt();
+    b = sculpt(compact);
     b.profile(
       0x233039,
       [
@@ -454,7 +456,7 @@ function mannequin(t) {
     b.oval(soot, 0, -0.448, 0.063, 0.087, 0.025, 0.157);
     b.oval(gold, 0.075 * i, -0.327, 0.014, 0.014, 0.018, 0.018);
     b.make(leg, "shin" + i, 0, -0.423);
-    b = sculpt();
+    b = sculpt(compact);
     b.profile(
       coat,
       [
@@ -469,7 +471,7 @@ function mannequin(t) {
       crease,
     );
     const arm = b.make(body, "arm" + i, i * 0.219, 0.397);
-    b = sculpt();
+    b = sculpt(compact);
     b.profile(
       coat,
       [
@@ -497,7 +499,7 @@ function mannequin(t) {
       b.oval(old, 0.01 * i, -0.339, (j - 1.5) * 0.023, 0.041, 0.042, 0.014);
     b.oval(old, -i * 0.034, -0.299, 0.042, 0.025, 0.056, 0.022, -i * 0.26);
     b.make(arm, "fore" + i, 0, -0.289);
-    b = sculpt();
+    b = sculpt(compact);
     b.profile(
       coat,
       [
@@ -511,7 +513,7 @@ function mannequin(t) {
     );
     b.make(body, "tail" + i, 0.104 * i, 0.03, -0.114);
   }
-  b = sculpt();
+  b = sculpt(compact);
   b.profile(
     0x962717,
     [
@@ -524,7 +526,7 @@ function mannequin(t) {
     crease,
   );
   b.make(body, "scarf", -0.105, 0.472, -0.118);
-  b = sculpt();
+  b = sculpt(compact);
   b.oval(leather, 0, 0, 0, 0.152, 0.161, 0.076, 0, 16);
   b.oval(old, 0, 0.055, -0.04, 0.146, 0.092, 0.051);
   b.oval(gold, 0, 0.002, -0.089, 0.021, 0.02, 0.009);
@@ -539,7 +541,7 @@ function mannequin(t) {
       0.031,
     );
   b.make(body, "bag", 0, 0.211, -0.171);
-  b = sculpt();
+  b = sculpt(compact);
   b.cord(
     old,
     [
@@ -562,7 +564,7 @@ function mannequin(t) {
     9,
   );
   b.make(g.getObjectByName("fore1"), "pick", 0, -0.316, 0);
-  b = sculpt();
+  b = sculpt(compact);
   b.cord(
     steel,
     [
@@ -609,11 +611,12 @@ function mannequin(t) {
   g.getObjectByName("fore1").add(prize);
   return g;
 }
-export function rider(t) {
-  let template = templates.get(t.id);
+export function rider(t, compact = false) {
+  const key = t.id + (compact ? "-travel" : "");
+  let template = templates.get(key);
   if (!template) {
-    template = mannequin(t);
-    templates.set(t.id, template);
+    template = mannequin(t, compact);
+    templates.set(key, template);
   }
   const group = template.clone(),
     j = {};

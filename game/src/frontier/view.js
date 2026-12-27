@@ -1,3 +1,4 @@
+import { frameTrial } from "./timing.js";
 import { rider } from "./riders.js";
 import { daylight } from "./light.js";
 import { galleries, surfaceDetail } from "./galleries.js";
@@ -18,9 +19,11 @@ export function frontierView(canvas, pack) {
     .createElement("canvas")
     .getContext("webgl2", { powerPreference: "high-performance" });
   const debug = probe?.getExtension("WEBGL_debug_renderer_info");
+  const device = debug ? probe.getParameter(debug.UNMASKED_RENDERER_WEBGL) : "";
+  const trial = frameTrial();
   const software =
     !!debug &&
-    /swiftshader|llvmpipe/i.test(
+    /swiftshader|llvmpipe|software|softpipe|basic render|lavapipe/i.test(
       probe.getParameter(debug.UNMASKED_RENDERER_WEBGL),
     );
   probe?.getExtension("WEBGL_lose_context")?.loseContext();
@@ -33,10 +36,12 @@ export function frontierView(canvas, pack) {
   renderer.toneMappingExposure = 1.04;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  let shadowAt = -Infinity;
   const sky = heavens(scene),
     sunbeams = daylight(scene);
-  scene.fog = new T.FogExp2(0xf2af7d, 0.0066);
-  scene.add(new T.HemisphereLight(0xffedd6, 0xc08562, 1.73));
+  scene.fog = new T.FogExp2(0xe4b68e, 0.0066);
+  scene.add(new T.HemisphereLight(0xc5dcec, 0xb6886d, 1.51));
   const sun = new T.DirectionalLight(0xffdfab, 3.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -52,7 +57,7 @@ export function frontierView(canvas, pack) {
   });
   sun.shadow.camera.updateProjectionMatrix();
   scene.add(sun, sun.target);
-  const groundView = landscape(scene);
+  const groundView = landscape(scene, valley, models);
   const batch = scenery(scene, models, valley),
     actors = new Map(),
     deposits = new Map();
@@ -186,8 +191,9 @@ export function frontierView(canvas, pack) {
     pose.updateMatrix();
     line.setMatrixAt(line.count++, pose.matrix);
   }
-  function actor(p, role) {
-    const a = rider(role);
+  function actor(p, role, compact) {
+    const a = rider(role, compact);
+    a.compact = compact;
     a.group.add(stamp(1.5, 1.05));
     live.add(a.group);
     actors.set(p.id, a);
@@ -207,6 +213,7 @@ export function frontierView(canvas, pack) {
     renderer.setPixelRatio(scale);
     renderer.setSize(innerWidth, innerHeight, false);
     renderer.shadowMap.enabled = detail > 0;
+    shadowAt = -Infinity;
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   }
@@ -230,12 +237,12 @@ export function frontierView(canvas, pack) {
     if (previousFrame) {
       totalTime += now - previousFrame;
       samples++;
-      if (samples >= 45) {
+      if (samples >= 45 || (samples >= 10 && totalTime >= 900)) {
         fps = (1000 * samples) / totalTime;
         totalTime = 0;
         samples = 0;
         if (mode === "auto") {
-          slow = fps < 51 ? slow + 1 : 0;
+          slow = fps < 55 ? slow + 1 : 0;
           fast = fps > 58 ? fast + 1 : 0;
           const before = scale,
             budget = detail;
@@ -259,8 +266,10 @@ export function frontierView(canvas, pack) {
   let elapsed = 0,
     frame = 0,
     lastMenu = -1;
-  function render(dt, s, me, yaw, pitch, target, aim, menu, title) {
-    tune(menu);
+  function render(dt, s, me, yaw, pitch, target, aim, menu, title, paused) {
+    tune(menu || paused);
+    if (trial.active && (menu || paused))
+      trial.sample(me, yaw, scale, software, device, s.phase, true);
     // The full-bleed cover is opaque. Don't submit a hidden 3D scene.
     if (title) {
       frozenBackdrop = false;
@@ -287,7 +296,7 @@ export function frontierView(canvas, pack) {
         : 0;
     sky.material.uniforms.time.value = elapsed;
     sky.material.uniforms.storm.value = storm;
-    sun.intensity = 3.28 - storm * 1.58;
+    sun.intensity = 3.75 - storm * 2.15;
     scene.fog.density = 0.0064 + storm * 0.011;
     const ride = s.phase === "ride",
       inField = s.phase === "run" || s.phase === "results";
@@ -301,7 +310,7 @@ export function frontierView(canvas, pack) {
       sparks.length = 0;
     }
     if (!zone) {
-      wind(elapsed);
+      if (train.visible) wind(elapsed);
       sunbeams(elapsed, storm, detail);
     }
     train.visible = !inField;
@@ -335,7 +344,12 @@ export function frontierView(canvas, pack) {
         continue;
       }
       if (p !== me) fineActors++;
-      a ??= actor(p, role);
+      const compact = detail === 0 || (p !== me && detail === 1);
+      if (a && a.compact !== compact) {
+        live.remove(a.group);
+        a = null;
+      }
+      a ??= actor(p, role, compact);
       a.wasNear = true;
       a.group.visible = true;
       a.group.position.set(p.x, y, p.z);
@@ -466,21 +480,30 @@ export function frontierView(canvas, pack) {
       }
     }
     if (!zone) {
-      groundView(camera);
+      groundView(camera, detail);
       batch.update(camera, detail);
     }
     pages = details(camera.position, detail, !zone);
+    if (!zone && detail && (detail === 2 || elapsed - shadowAt >= 1 / 30)) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowAt = elapsed;
+    }
     renderer.render(screen, camera);
+    if (trial.active)
+      trial.sample(me, yaw, scale, software, device, s.phase, paused);
   }
   return {
     render,
     resize,
     fx,
+    trial,
     stats: () => ({
       frame,
       fps: Math.round(fps * 10) / 10,
       scale,
       software,
+      width: canvas.width,
+      height: canvas.height,
       pages,
       zone: currentZone,
       detail,

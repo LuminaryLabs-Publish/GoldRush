@@ -14,10 +14,13 @@ const url =
     : process.env.URL ||
       process.env.GOLDRUSH_PUBLIC_URL ||
       "https://luminarylabs-publish.github.io/GoldRush/";
+const measure = process.argv.includes("--desktop");
+const softwareProbe = process.argv.includes("--software-probe");
 const config = {
+  headless: !measure || softwareProbe,
   executablePath: process.env.CHROMIUM_PATH || undefined,
   args: [
-    "--enable-unsafe-swiftshader",
+    ...(!measure || softwareProbe ? ["--enable-unsafe-swiftshader"] : []),
     "--disable-dev-shm-usage",
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
@@ -26,7 +29,11 @@ const config = {
 const browser = await chromium.launch(config);
 const report = { steps: [], errors: [] };
 await mkdir("output/route", { recursive: true });
-const page = await browser.newPage({ viewport: { width: 920, height: 580 } });
+const page = await browser.newPage({
+  viewport: measure
+    ? { width: 1920, height: 1080 }
+    : { width: 920, height: 580 },
+});
 page.setDefaultTimeout(90000);
 page.on("pageerror", (e) => {
   console.error("Page", e.message);
@@ -97,100 +104,166 @@ try {
   await page.keyboard.up("e");
   await phase("run");
   await snap("02-claim");
-  if (process.argv.includes("--mine")) {
-    const act = async (key, f) => {
-      await hold(key, f);
+  if (measure) {
+    await page.evaluate(() => window.GoldRushHost.measureFrames());
+    await page.keyboard.down("ArrowRight");
+    await page.keyboard.down("w");
+    try {
       await page.waitForFunction(
-        () => !window.GoldRushHost.getState().localPlayer.latch,
+        () => !!window.GoldRushHost.getMeasurement(),
+        null,
+        { polling: 250, timeout: 70000 },
       );
-    };
-    await page.keyboard.press("q");
-    await hold("w", () => window.GoldRushHost.getState().localPlayer.z <= -18);
-    await snap("gate");
-    await act("e", () => window.GoldRushHost.getState().localPlayer.zone === 1);
-    await snap("tunnel");
-    await hold("w", () => window.GoldRushHost.getState().localPlayer.z <= -4.5);
-    await act("e", () => window.GoldRushHost.getState().localPlayer.cart < 0);
-    await page.waitForFunction(
-      () => !window.GoldRushHost.getState().localPlayer.cart,
+    } finally {
+      await page.keyboard.up("w");
+      await page.keyboard.up("ArrowRight");
+    }
+    report.benchmark = await page.evaluate(() =>
+      window.GoldRushHost.getMeasurement(),
     );
-    await snap("rail");
-    await hold("w", () => window.GoldRushHost.getState().localPlayer.z <= -54);
-    await hold("e", () => window.GoldRushHost.getState().localPlayer.gold > 0);
-    await snap("gold");
-    await hold(
-      "s",
-      () => window.GoldRushHost.getState().localPlayer.z >= -47.5,
-    );
-    await page.waitForFunction(
-      () => window.GoldRushHost.getState().falls[0]?.fallen,
-    );
-    await snap("fall");
-    await act("e", () => window.GoldRushHost.getState().localPlayer.cart < 0);
-    await page.waitForFunction(
-      () => !window.GoldRushHost.getState().localPlayer.cart,
-    );
-    await hold(
-      "w",
-      () => window.GoldRushHost.getState().localPlayer.z <= -16.7,
-    );
-    await act("e", () => window.GoldRushHost.getState().localPlayer.bonus > 0);
-    await snap("assay");
-    await hold("s", () => window.GoldRushHost.getState().localPlayer.z >= 0.14);
-    await act("e", () => window.GoldRushHost.getState().localPlayer.zone === 0);
-    await hold("w", () => window.GoldRushHost.getState().localPlayer.z >= 0.7);
-    await hold("a", () => window.GoldRushHost.getState().localPlayer.x > 1.67);
+    report.status = report.benchmark.status;
+    assert.deepEqual(report.errors, []);
+    if (!softwareProbe)
+      assert.equal(report.status, "passed", JSON.stringify(report.benchmark));
+    else assert(report.benchmark.frames > 0);
   } else {
-    await hold("w", () => window.GoldRushHost.getState().localPlayer.z <= -8.8);
-    await hold("e", () => window.GoldRushHost.getState().localPlayer.gold > 0);
-    await snap("03-cargo");
-    await hold("s", () => window.GoldRushHost.getState().localPlayer.z >= 0.6);
-    await hold("d", () => window.GoldRushHost.getState().localPlayer.x > 1.67);
-  }
-  await hold("e", () => window.GoldRushHost.getState().screen === "results");
-  await snap("04-results");
-  const result = await state();
-  assert(
-    result.localPlayer.cash > 0 && result.bank === result.localPlayer.cash,
-  );
-  assert(
-    result.events.some((x) => x.type === "mine") &&
-      result.events.some((x) => x.type === "cash"),
-  );
-  await click("play-title");
-  await phase("lobby");
-  assert.equal((await state()).bank, result.bank);
-  await page.reload();
-  await phase("start");
-  assert.equal((await state()).bank, result.bank);
-  assert.equal(
-    result.localPlayer.cash,
-    process.argv.includes("--mine") ? 45 : 12,
-  );
-  if (process.argv.includes("--review")) {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await click("ledger");
-    await phase("ledger");
-    assert.equal(
-      await page.locator("tbody tr:first-child td:last-child").textContent(),
-      String(result.bank),
+    if (process.argv.includes("--mine")) {
+      const act = async (key, f) => {
+        await hold(key, f);
+        await page.waitForFunction(
+          () => !window.GoldRushHost.getState().localPlayer.latch,
+        );
+      };
+      await page.keyboard.press("q");
+      await hold(
+        "w",
+        () => window.GoldRushHost.getState().localPlayer.z <= -18,
+      );
+      await snap("gate");
+      await act(
+        "e",
+        () => window.GoldRushHost.getState().localPlayer.zone === 1,
+      );
+      await snap("tunnel");
+      await hold(
+        "w",
+        () => window.GoldRushHost.getState().localPlayer.z <= -4.5,
+      );
+      await act("e", () => window.GoldRushHost.getState().localPlayer.cart < 0);
+      await page.waitForFunction(
+        () => !window.GoldRushHost.getState().localPlayer.cart,
+      );
+      await snap("rail");
+      await hold(
+        "w",
+        () => window.GoldRushHost.getState().localPlayer.z <= -54,
+      );
+      await hold(
+        "e",
+        () => window.GoldRushHost.getState().localPlayer.gold > 0,
+      );
+      await snap("gold");
+      await hold(
+        "s",
+        () => window.GoldRushHost.getState().localPlayer.z >= -47.5,
+      );
+      await page.waitForFunction(
+        () => window.GoldRushHost.getState().falls[0]?.fallen,
+      );
+      await snap("fall");
+      await act("e", () => window.GoldRushHost.getState().localPlayer.cart < 0);
+      await page.waitForFunction(
+        () => !window.GoldRushHost.getState().localPlayer.cart,
+      );
+      await hold(
+        "w",
+        () => window.GoldRushHost.getState().localPlayer.z <= -16.7,
+      );
+      await act(
+        "e",
+        () => window.GoldRushHost.getState().localPlayer.bonus > 0,
+      );
+      await snap("assay");
+      await hold(
+        "s",
+        () => window.GoldRushHost.getState().localPlayer.z >= 0.14,
+      );
+      await act(
+        "e",
+        () => window.GoldRushHost.getState().localPlayer.zone === 0,
+      );
+      await hold(
+        "w",
+        () => window.GoldRushHost.getState().localPlayer.z >= 0.7,
+      );
+      await hold(
+        "a",
+        () => window.GoldRushHost.getState().localPlayer.x > 1.67,
+      );
+    } else {
+      await hold(
+        "w",
+        () => window.GoldRushHost.getState().localPlayer.z <= -8.8,
+      );
+      await hold(
+        "e",
+        () => window.GoldRushHost.getState().localPlayer.gold > 0,
+      );
+      await snap("03-cargo");
+      await hold(
+        "s",
+        () => window.GoldRushHost.getState().localPlayer.z >= 0.6,
+      );
+      await hold(
+        "d",
+        () => window.GoldRushHost.getState().localPlayer.x > 1.67,
+      );
+    }
+    await hold("e", () => window.GoldRushHost.getState().screen === "results");
+    await snap("04-results");
+    const result = await state();
+    assert(
+      result.localPlayer.cash > 0 && result.bank === result.localPlayer.cash,
     );
-    await snap("05-ledger");
-    await click("home");
+    assert(
+      result.events.some((x) => x.type === "mine") &&
+        result.events.some((x) => x.type === "cash"),
+    );
     await click("play-title");
-    await page.selectOption("#gear", "pick");
-    if (result.bank >= 35) {
-      await click("buy");
-      await page.reload();
-      await phase("start");
+    await phase("lobby");
+    assert.equal((await state()).bank, result.bank);
+    await page.reload();
+    await phase("start");
+    assert.equal((await state()).bank, result.bank);
+    assert.equal(
+      result.localPlayer.cash,
+      process.argv.includes("--mine") ? 45 : 12,
+    );
+    if (process.argv.includes("--review")) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await click("ledger");
+      await phase("ledger");
+      assert.equal(
+        await page.locator("tbody tr:first-child td:last-child").textContent(),
+        String(result.bank),
+      );
+      await snap("05-ledger");
+      await click("home");
       await click("play-title");
-      assert.equal((await state()).bank, result.bank - 35);
-      assert.equal((await state()).earned, result.bank);
-      assert.equal(await page.locator("#gear").inputValue(), "pick");
-    } else assert(await page.locator("[data-action=buy]").isDisabled());
+      await page.selectOption("#gear", "pick");
+      if (result.bank >= 35) {
+        await click("buy");
+        await page.reload();
+        await phase("start");
+        await click("play-title");
+        assert.equal((await state()).bank, result.bank - 35);
+        assert.equal((await state()).earned, result.bank);
+        assert.equal(await page.locator("#gear").inputValue(), "pick");
+      } else assert(await page.locator("[data-action=buy]").isDisabled());
+    }
+    assert.deepEqual(report.errors, []);
+    report.status = "passed";
   }
-  assert.deepEqual(report.errors, []);
-  report.status = "passed";
 } finally {
   await writeSanitizedJsonArtifact("output/route/results.json", report, {
     repoRoot,

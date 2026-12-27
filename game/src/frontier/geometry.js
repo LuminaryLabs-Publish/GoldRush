@@ -17,6 +17,7 @@ const up = new T.Vector3(0, 1, 0);
 export function meshData(parts, low = false) {
   const pos = [],
     colors = [],
+    indices = [],
     normal = [],
     matrix = new T.Matrix4(),
     v = new T.Vector3(),
@@ -42,9 +43,13 @@ export function meshData(parts, low = false) {
     );
     n.getNormalMatrix(matrix);
     c.setHex(color);
-    let m = g.index?.count || g.attributes.position.count;
-    for (let i = 0; i < m; i++) {
-      const idx = g.index ? g.index.array[i] : i;
+    // Share vertices within a face. Keep hard edges, colors and transforms
+    // isolated across factory parts, including non-indexed stone normals.
+    const offset = pos.length / 3;
+    const count = g.attributes.position.count;
+    for (let i = 0; i < (g.index?.count ?? count); i++)
+      indices.push(offset + (g.index ? g.index.array[i] : i));
+    for (let idx = 0; idx < count; idx++) {
       v.fromBufferAttribute(g.attributes.position, idx).applyMatrix4(matrix);
       pos.push(v.x, v.y, v.z);
       const ao = 0.78 + 0.22 * Math.min(1, Math.max(0, v.y * 1.9));
@@ -62,6 +67,7 @@ export function meshData(parts, low = false) {
     normal,
   }))
     g.setAttribute(name, new T.Float32BufferAttribute(values, 3));
+  g.setIndex(indices);
   g.computeBoundingBox();
   g.computeBoundingSphere();
   return g;
@@ -75,7 +81,7 @@ export function surface(kind = "wood") {
     kind,
   );
 }
-export function landscape(scene) {
+export function landscape(scene, valley, models) {
   const rand = random(741),
     g = new T.PlaneGeometry(680, 680, 136, 136);
   g.rotateX(-Math.PI / 2);
@@ -100,27 +106,55 @@ export function landscape(scene) {
   }
   g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
   g.computeVertexNormals();
-  const pixels = new Uint8Array(256 * 256 * 4);
-  for (let i = 0; i < pixels.length; i += 4) {
-    let n = 159 + 96 * rand();
-    if (rand() < 0.03) n *= 0.56;
-    pixels.set([n, n, n, 255], i);
+  // Bake the sunward silhouettes once for the low tier. Contact shadows
+  // share world coordinates with the factory layout on all detail tiers.
+  const shade = document.createElement("canvas");
+  shade.width = shade.height = 2048;
+  const ctx = shade.getContext("2d");
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, 2048, 2048);
+  ctx.scale(2048 / 680, 2048 / 680);
+  ctx.translate(340, 340);
+  ctx.fillStyle = "#747474";
+  for (const p of valley.props) {
+    const model = models.get(p.id);
+    if (
+      !/^[A-Z]|^(hitch|barrel|crate|telegraph|coach|wagon|trestle|water tower|wind pump|portal|fence|derrick)$/.test(
+        model.family,
+      )
+    )
+      continue;
+    const a = Math.sin(p.yaw),
+      b = Math.cos(p.yaw);
+    for (const [type, , u, y, v, w, h, d] of model.lod) {
+      if (!["box", "round"].includes(type)) continue;
+      const X = p.x + (u * b + v * a) * p.s,
+        Z = p.z + (v * b - u * a) * p.s;
+      const W = (Math.abs(b) * w + Math.abs(a) * d) * p.s * 0.5,
+        D = (Math.abs(b) * d + Math.abs(a) * w) * p.s * 0.5;
+      const base = Math.max(0, y - h * 0.5) * p.s,
+        top = (y + h * 0.5) * p.s;
+      const x = X - 0.6 * base,
+        z = Z + 1.49 * base,
+        tx = X - 0.6 * top,
+        tz = Z + 1.49 * top;
+      ctx.beginPath();
+      ctx.moveTo(x - W, z - D);
+      ctx.lineTo(x + W, z - D);
+      ctx.lineTo(x + W, z + D);
+      ctx.lineTo(tx + W, tz + D);
+      ctx.lineTo(tx - W, tz + D);
+      ctx.lineTo(tx - W, tz - D);
+      ctx.fill();
+    }
   }
-  const tex = new T.DataTexture(pixels, 256, 256);
-  tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.repeat.set(108, 108);
-  tex.generateMipmaps = true;
-  tex.minFilter = T.LinearMipMapLinearFilter;
-  tex.magFilter = T.LinearFilter;
-  tex.needsUpdate = true;
-  let land = new T.Mesh(
+  const shadow = new T.CanvasTexture(shade);
+  const land = new T.Mesh(
     g,
     new T.MeshStandardMaterial({
       vertexColors: true,
-      map: tex,
-      roughness: 1,
-      bumpMap: tex,
-      bumpScale: 0.08,
+      roughness: 0.94,
+      aoMap: shadow,
     }),
   );
   patina(land.material, "ground");
@@ -147,7 +181,8 @@ export function landscape(scene) {
     }
   const frustum = new T.Frustum(),
     clip = new T.Matrix4();
-  function groundView(camera) {
+  function groundView(camera, detail) {
+    land.material.aoMapIntensity = detail ? 0.32 : 1.28;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(
       clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
@@ -177,15 +212,17 @@ export function landscape(scene) {
       positions = [],
       indices = [],
       tint = [];
-    for (let i = 0; i <= 260; i++) {
-      const a = (i * Math.PI) / 130,
+    for (let i = 0; i <= 1040; i++) {
+      const a = (i * Math.PI) / 520,
         D = 292 + j * 52,
         h =
           24 +
           j * 15 +
           11 * Math.sin(9 * a + j) +
           6 * Math.sin(29 * a) +
-          rand() * 9;
+          5 * Math.sin(53 * a + 2 * j) +
+          3 * Math.sin(97 * a + j) +
+          rand() * 3.5;
       for (let k = 0; k < 4; k++) {
         let y = [-5, h * 0.58, h * 0.81, h][k],
           d = D + k * 17;
@@ -272,12 +309,12 @@ export function heavens(scene) {
    void main(){
      vec3 d=normalize(v);float y=max(d.y,0.);
      float s=max(0.,dot(d,normalize(vec3(.24,.21,-1.))));
-     vec3 col=mix(vec3(1.,.62,.33),vec3(.15,.42,.55),smoothstep(.025,.53,y));
+     vec3 col=mix(vec3(.97,.62,.385),vec3(.19,.34,.395),smoothstep(.025,.53,y));
      col=mix(col,vec3(.043,.18,.32),smoothstep(.46,1.,y));
      vec2 p=d.xz/(.08+y)*vec2(1.,3.8)+time*.008;
      float n=.53*noise(p)+.27*noise(p*2.14)+.14*noise(p*5.3)+.06*noise(p*11.);
      col=mix(col,mix(vec3(.82,.51,.38),vec3(1.,.82,.63),n),smoothstep(.48,.75,n)*smoothstep(.04,.14,y)*.88);
-     col+=vec3(.37,.27,.12)*pow(s,6.)+vec3(.61,.38,.16)*pow(s,80.);
+     col+=vec3(.26,.20,.15)*pow(s,6.)+vec3(.54,.35,.15)*pow(s,80.)+vec3(1.,.81,.52)*pow(s,1150.);
      col=mix(col,vec3(1.,.99,.81),smoothstep(.99936,.99949,s));
      gl_FragColor=vec4(mix(col,vec3(.69,.45,.32),storm*.72),1.);
    }`,

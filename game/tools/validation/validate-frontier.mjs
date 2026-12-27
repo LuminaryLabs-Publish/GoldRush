@@ -119,7 +119,8 @@ for (const m of models.values()) {
       pos = g.attributes.position;
     assert(
       pos.count > 0 &&
-        pos.count % 3 === 0 &&
+        g.index.count % 3 === 0 &&
+        g.index.array.every((i) => i < pos.count) &&
         Number.isFinite(g.boundingSphere.radius),
     );
     assert(g.attributes.normal.array.every(Number.isFinite));
@@ -127,8 +128,8 @@ for (const m of models.values()) {
       const key = createHash("sha256").update(pos.array).digest("hex");
       assert(!geometryKeys.has(key), m.id);
       geometryKeys.add(key);
-      triangles += pos.count / 3;
-    } else lowTriangles += pos.count / 3;
+      triangles += g.index.count / 3;
+    } else lowTriangles += g.index.count / 3;
     g.dispose();
   }
 }
@@ -298,6 +299,15 @@ for (const role of riders) {
     tris += (g.index?.count ?? g.attributes.position.count) / 3;
   });
   assert(tris >= 18000);
+  const compact = rider(role, true);
+  let reduced = 0;
+  compact.group.traverse((o) => {
+    const g = o.geometry;
+    if (!g) return;
+    assert(g.attributes.position.array.every(Number.isFinite));
+    reduced += (g.index?.count ?? g.attributes.position.count) / 3;
+  });
+  assert(reduced > 3000 && reduced < tris * 0.7, role.id + " " + reduced);
   counts.push(tris);
   let blink = 1;
   for (let i = 0; i < 260; i++) {

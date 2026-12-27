@@ -46,11 +46,64 @@ function grain() {
   atlas.needsUpdate = true;
   return atlas;
 }
+// Use the original material as a neutral fallback until the tile is resident.
+// All families share one filtered texture per substrate. No per-instance maps.
+const substrates = {
+  rock: new URL("./quartz.webp", import.meta.url).href,
+  ground: new URL("./pay-dirt.webp", import.meta.url).href,
+  wood: new URL("./cedar.webp", import.meta.url).href,
+};
+const photos = new Map();
+function substrate(kind) {
+  if (!photos.has(kind)) {
+    const entry = { value: grain() };
+    photos.set(kind, entry);
+    new T.TextureLoader().load(substrates[kind], (map) => {
+      map.wrapS = map.wrapT = T.MirroredRepeatWrapping;
+      map.minFilter = T.LinearMipmapLinearFilter;
+      map.anisotropy = 4;
+      entry.value = map;
+    });
+  }
+  return photos.get(kind);
+}
+// Project relief into the tangent plane in view space. The same sampled
+// height drives scratches in the specular lobe and the diffuse crevices.
+const relief = `
+ vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
+ vec3 tx=cross(sy,normal), ty=cross(normal,sx);
+ float area=dot(sx,tx);
+ vec3 slope=sign(area)*(dFdx(reliefHeight)*tx+dFdy(reliefHeight)*ty);
+ normal=normalize(normal-slope/max(.000001,abs(area)));
+`;
+const finish = {
+  wood: `
+  vec3 board=texture2D(substrateMap,grainUV*vec2(.25,.28)).rgb;
+  float paint=smoothstep(.01,.055,diffuseColor.r)*(1.-goldMask);
+  diffuseColor.rgb*=mix(vec3(1.),clamp(.095+board*board*3.52,.21,1.71),paint);
+  diffuseColor.rgb*=.60+.40*smoothstep(-.1,.94,localP.y);
+  float reliefHeight=board.g*.015*paint;`,
+  rock: `
+  vec3 w=cut*cut;w*=w;w/=max(.0001,dot(w,vec3(1.)));
+  vec3 q=localP*.255;
+  vec3 mineral=texture2D(substrateMap,q.zy).rgb*w.x+texture2D(substrateMap,q.xz).rgb*w.y+texture2D(substrateMap,q.xy).rgb*w.z;
+  diffuseColor.rgb*=clamp(.085+mineral*mineral*vec3(6.6,8.2,9.5),.14,2.32);
+  float reliefHeight=mineral.g*.165;`,
+  ground: `
+  vec2 uvP=localP.xz*.198;
+  vec3 clay=texture2D(substrateMap,uvP).rgb;
+  vec3 grit=texture2D(substrateMap,vec2(-uvP.y,uvP.x)*.437+.337).rgb;
+  vec3 earth=mix(clay,grit,.24+.26*worn.r);
+  diffuseColor.rgb*=clamp(.09+earth*earth*vec3(1.55,3.14,5.16),.16,1.74);
+  float reliefHeight=earth.g*.082;`,
+};
+
 export function patina(material, kind = "wood") {
   const stone = kind === "rock" || kind === "ground";
   material.customProgramCacheKey = () => "mercy-" + kind;
   material.onBeforeCompile = (s) => {
     s.uniforms.strikeGrain = { value: grain() };
+    if (finish[kind]) s.uniforms.substrateMap = substrate(kind);
     s.vertexShader =
       "varying vec3 localP; varying vec3 localN;\n" +
       s.vertexShader.replace(
@@ -58,7 +111,7 @@ export function patina(material, kind = "wood") {
         "#include <begin_vertex>\nlocalP=position; localN=normal;",
       );
     s.fragmentShader =
-      "varying vec3 localP; varying vec3 localN; uniform sampler2D strikeGrain;\n" +
+      "varying vec3 localP; varying vec3 localN; uniform sampler2D strikeGrain,substrateMap;\n" +
       s.fragmentShader
         .replace(
           "#include <color_fragment>",
@@ -69,6 +122,7 @@ export function patina(material, kind = "wood") {
   vec3 fine=texture2D(strikeGrain,grainUV*${stone ? "2.72" : "2.25"}+vec2(.06*worn.x,.015*worn.y)).rgb;
   float goldMask=${stone ? "0.0" : "step(.70,diffuseColor.r)*step(.29,diffuseColor.g)*step(diffuseColor.b,.35)*step(diffuseColor.g,.86)"};
   diffuseColor.rgb*=max(.32,${stone ? ".48+.56*worn.r+.37*fine.r+.24*fine.g" : " .64+.36*worn.r+.12*worn.b+.14*fine.g+.11*fine.r"});
+  ${finish[kind] || ""}
   ${kind === "rock" ? "float fissure=abs(fract(localP.y*1.56+worn.r*.4+fine.r*.15)-.49);diffuseColor.rgb*=.62+.38*smoothstep(.006,.09,fissure);diffuseColor.rgb+=vec3(.14,.075,.029)*smoothstep(.76,.9,worn.r)*smoothstep(.6,.86,fine.r);" : ""}
   `,
         )
@@ -83,16 +137,18 @@ export function patina(material, kind = "wood") {
         .replace(
           "#include <normal_fragment_maps>",
           `#include <normal_fragment_maps>
- normal=normalize(normal+(vec3(worn.x,fine.y,fine.x)-.5)*${stone ? ".34" : kind === "cloth" ? ".065" : ".105"});`,
+ normal=normalize(normal+(vec3(worn.x,fine.y,fine.x)-.5)*${stone ? ".15" : kind === "cloth" ? ".065" : ".065"});
+ ${finish[kind] ? relief : ""}`,
         )
         .replace(
           "#include <opaque_fragment>",
           `vec3 mirror=reflect(-normalize(vViewPosition),normal);
+ mirror=inverseTransformDirection(mirror,viewMatrix);
  float band=pow(max(0.,1.-abs(mirror.y-.28)),9.);
  vec3 dusk=mix(vec3(.14,.072,.018),vec3(.78,.89,1.),smoothstep(-.2,.38,mirror.y));
- vec3 glint=dusk+vec3(2.8,1.9,.77)*band+vec3(4.8)*pow(max(0.,dot(mirror,normalize(vec3(-.25,.35,1.)))),28.);
+ vec3 glint=dusk+vec3(2.8,1.9,.77)*band+vec3(4.8)*pow(max(0.,dot(mirror,normalize(vec3(.24,.21,-1.)))),28.);
  outgoingLight+=goldMask*glint*vec3(1.,.64,.146);
- ${kind === "rock" ? "outgoingLight+=dusk*.035*smoothstep(.52,.68,worn.r)*pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);" : ""}
+ ${kind === "rock" ? "outgoingLight+=dusk*.035*smoothstep(.52,.68,worn.r)*pow(max(0.,1.-abs(dot(normal,normalize(vViewPosition)))),2.);" : ""}
  #include <opaque_fragment>`,
         );
   };

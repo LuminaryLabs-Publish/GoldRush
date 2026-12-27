@@ -9,21 +9,26 @@ function builder() {
   const parts = [];
   const add = (c, x, y, z, w, h, d, a = 0, b = 0, t = 0, type = "box") =>
     parts.push([type, c, x, y, z, w, h, d, a, b, t]);
-  return { add, parts, mesh: () => new T.Mesh(meshData(parts), surface()) };
+  return {
+    add,
+    parts,
+    mesh: (kind) => new T.Mesh(meshData(parts), surface(kind)),
+  };
 }
 export function surfaceDetail(scene, pack) {
   const { valley } = pack,
     resident = new Map(),
     mat = surface();
   for (const m of valley.shafts) {
-    const furnace = builder();
+    const furnace = builder(),
+      bluff = builder();
     const { x, z } = m.gate,
       y = ground(x, z - 1.55),
       r = random(m.seed);
     for (let k of [-1, 1]) {
       furnace.add(0x93816a, x + k * 0.59, y + 0.085, z, 0.1, 0.11, 4.5);
       for (let i = 0; i < 10; i++)
-        furnace.add(
+        bluff.add(
           [0x865339, 0x533931, 0x61443a][i % 3],
           x + k * (2.05 + 0.9 * r()),
           y + r() * 2.55,
@@ -42,7 +47,7 @@ export function surfaceDetail(scene, pack) {
         }
     }
     for (let i = -3; i <= 3; i++)
-      furnace.add(
+      bluff.add(
         0x664232,
         x + i * 0.92,
         y + 4.4 + r() * 0.36,
@@ -75,7 +80,9 @@ export function surfaceDetail(scene, pack) {
       new T.MeshBasicMaterial({ map }),
     );
     signboard.position.set(x, y + 3.44, z - 0.14);
-    scene.add(signboard, furnace.mesh());
+    const stone = bluff.mesh("rock");
+    stone.castShadow = stone.receiveShadow = true;
+    scene.add(signboard, furnace.mesh(), stone);
   }
   const furnace = builder();
   for (const s of valley.stations)
@@ -208,8 +215,8 @@ function bedrock(shaft, lamps) {
         for (const l of lamps)
           light +=
             1 / (1 + 0.43 * ((l.x - X) ** 2 + (l.z - Z) ** 2 + (l.y - Y) ** 2));
-        c.r += 0.46 * light;
-        c.g += 0.16 * light;
+        c.r += 0.29 * light;
+        c.g += 0.125 * light;
         c.b += 0.028 * light;
         positions.push(X, Y, Z);
         colors.push(c.r, c.g, c.b);
@@ -237,9 +244,9 @@ export function galleries(pack, batch, glow) {
     { valley } = pack;
   scene.fog = new T.FogExp2(0x1a2025, 0.039);
   scene.background = new T.Color(0x101416);
-  scene.add(new T.HemisphereLight(0xaccce6, 0x9a6942, 1.04));
+  scene.add(new T.HemisphereLight(0x9bbfdf, 0x86654c, 1.25));
   const lamp = new T.PointLight(0xffcd82, 26, 16, 1.66),
-    distant = new T.PointLight(0xff9e43, 26, 14, 1.6);
+    distant = new T.PointLight(0xffb061, 19, 14, 1.6);
   scene.add(lamp, distant);
   // Open passenger tub with a bench. A single instanced batch carries all visible riders.
   const tub = builder(),
@@ -437,7 +444,7 @@ export function galleries(pack, batch, glow) {
   function update(p, s, time) {
     load(valley.shafts[p.zone - 1]);
     lamp.position.set(p.x + 0.22, 2.14, p.z + 0.24);
-    lamp.intensity = 13 + Math.sin(time * 19) * 0.66;
+    lamp.intensity = 10 + Math.sin(time * 19) * 0.66;
     let d = Infinity;
     for (const l of lamps) {
       const t = (l.x - p.x) ** 2 + (l.z - p.z) ** 2;
