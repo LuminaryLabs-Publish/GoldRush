@@ -92,6 +92,7 @@ const net = connect({
     id = i;
     state = s;
     status = "Room " + net.code + " · Waiting for the conductor";
+    if (net.transport === "tab") status += " · Same browser";
     if (s.phase === "lobby" && el("notice")) el("notice").textContent = status;
   },
   onStatus: (s) => {
@@ -746,6 +747,7 @@ async function boot() {
         earned: profile.earned,
         events: state.events,
         room: net.code,
+        transport: net.transport,
         simulation: engine.clock.frame,
         models: pack.models.size,
         graphics: view.stats(),

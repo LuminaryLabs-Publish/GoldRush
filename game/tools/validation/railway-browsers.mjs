@@ -26,9 +26,15 @@ const b = await chromium.launch({
   ],
 });
 try {
+  const tabs = process.argv.includes("--tabs");
+  const shared = tabs
+    ? await b.newContext({ viewport: { width: 480, height: 360 } })
+    : null;
   const pages = await Promise.all(
     [0, 1].map(async (i) => {
-      const page = await b.newPage({ viewport: { width: 480, height: 360 } });
+      const page = shared
+        ? await shared.newPage()
+        : await b.newPage({ viewport: { width: 480, height: 360 } });
       page.setDefaultTimeout(120000);
       page.on("pageerror", (e) => {
         console.error("page", i, e.message);
@@ -116,6 +122,16 @@ try {
     "two riders joined",
     (await state(guest)).players.map((p) => p.name),
   );
+  const connection = (await state(guest)).transport;
+  console.log("Guest transport", connection);
+  if (tabs) assert.equal(connection, "tab");
+  else
+    assert.equal(
+      connection,
+      process.env.LOCAL_TURN_USER || url.hostname.endsWith(".github.io")
+        ? "webrtc"
+        : "websocket",
+    );
   if (suspended) {
     await host.evaluate(() => window.resumeFrames());
     console.log("Guest admitted with host rendering suspended");

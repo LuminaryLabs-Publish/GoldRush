@@ -1,5 +1,101 @@
 import { decode, encode } from "../kits/frontier/wire.js";
-import { Peer } from "peerjs";
+import { Peer, util } from "peerjs";
+// A tab on the same origin may have no usable network interface at all.
+// Discover the conductor before creating a local channel. Never infer a
+// second player just from the existence of a channel or a room code.
+function tabPort(bus, id, remote, closed) {
+  const events = new Map();
+  let last = performance.now();
+  const send = (data) => bus.postMessage({ from: id, to: remote, ...data });
+  const timer = setInterval(() => {
+    if (performance.now() - last > 15000) link.close();
+    else send({ ping: true });
+  }, 2500);
+  const link = {
+    open: true,
+    bufferSize: 0,
+    peer: remote,
+    local: true,
+    on(key, fn) {
+      events.set(key, fn);
+    },
+    send(packet) {
+      if (link.open) send({ packet });
+    },
+    receive(data) {
+      if (!link.open) return;
+      last = performance.now();
+      if (data.leave) link.close();
+      else if (data.packet) events.get("data")?.(data.packet);
+    },
+    close() {
+      if (!link.open) return;
+      link.open = false;
+      clearInterval(timer);
+      send({ leave: true });
+      closed();
+      events.get("close")?.();
+    },
+  };
+  return link;
+}
+function station(code, accept) {
+  if (!globalThis.BroadcastChannel || !crypto.randomUUID) return;
+  const bus = new BroadcastChannel("goldrush-station-v1-" + code),
+    ports = new Map();
+  bus.onmessage = ({ data }) => {
+    if (
+      !data ||
+      data.to !== "host" ||
+      typeof data.from !== "string" ||
+      !/^tab-[0-9a-f-]{36}$/.test(data.from)
+    )
+      return;
+    const key = data.from;
+    if (data.discover) {
+      bus.postMessage({ from: "host", to: key, here: true });
+      return;
+    }
+    if (data.packet?.join && !ports.has(key) && ports.size < 100) {
+      const link = tabPort(bus, "host", key, () => ports.delete(key));
+      ports.set(key, link);
+      accept(link);
+    }
+    ports.get(key)?.receive(data);
+  };
+  return () => {
+    for (const c of ports.values()) c.close();
+    bus.close();
+  };
+}
+function findTab(code, accept, miss) {
+  if (!globalThis.BroadcastChannel || !crypto.randomUUID) {
+    miss();
+    return;
+  }
+  const bus = new BroadcastChannel("goldrush-station-v1-" + code);
+  const id = "tab-" + crypto.randomUUID();
+  let link;
+  const timer = setTimeout(() => {
+    bus.close();
+    miss();
+  }, 500);
+  bus.onmessage = ({ data }) => {
+    if (data?.to !== id || data.from !== "host") return;
+    if (data.here && !link) {
+      clearTimeout(timer);
+      link = tabPort(bus, id, "host", () => {});
+      accept(link, id);
+    } else link?.receive(data);
+  };
+  bus.postMessage({ from: id, to: "host", discover: true });
+  return () => {
+    clearTimeout(timer);
+    link?.close();
+    bus.close();
+  };
+}
+
 // Abruptly closing a tab can leave a PeerJS data channel open after ICE fails.
 // Allow a transient loss to recover, then release the rider and the boarding gate.
 function watchLink(channel, lost) {
@@ -36,7 +132,7 @@ export function party({ onState, onStatus, onLost, getMatch }) {
     mode = "",
     lastSend = 0,
     connections = new Map();
-  let previous;
+  let previous, disposeTabs;
   const synced = new WeakSet();
   const prefix = "goldrush-rail-v10-";
   const local =
@@ -50,7 +146,19 @@ export function party({ onState, onStatus, onLost, getMatch }) {
         secure: false,
         config: { iceServers: [] },
       }
-    : {};
+    : {
+        config: {
+          ...util.defaultConfig,
+          // Try TCP on the existing TURN endpoints alongside the UDP candidates.
+          iceServers: util.defaultConfig.iceServers.map((entry) => {
+            const urls = [entry.urls].flat();
+            const tcp = urls
+              .filter((u) => u.startsWith("turn:") && !u.includes("?"))
+              .map((u) => u + "?transport=tcp");
+            return { ...entry, urls: [...urls, ...tcp] };
+          }),
+        },
+      };
   function close() {
     clearTimeout(deadline);
     const old = peer;
@@ -62,13 +170,21 @@ export function party({ onState, onStatus, onLost, getMatch }) {
     connections.clear();
     lastSend = 0;
     previous = null;
+    disposeTabs?.();
+    disposeTabs = null;
     old?.destroy();
   }
   function fail(message) {
     close();
     onLost(message);
   }
-  function open(request, profile, quick = false, claim = false) {
+  function open(
+    request,
+    profile,
+    quick = false,
+    claim = false,
+    networkOnly = false,
+  ) {
     close();
     connecting = true;
     code =
@@ -77,6 +193,35 @@ export function party({ onState, onStatus, onLost, getMatch }) {
         ? "EXPRESS"
         : Math.random().toString(36).slice(2, 8).toUpperCase());
     mode = request ? "guest" : "host";
+    // A private link or Express can join an existing local conductor even
+    // when ICE cannot negotiate within the same browser.
+    if (
+      !networkOnly &&
+      (request || claim) &&
+      globalThis.BroadcastChannel &&
+      crypto.randomUUID
+    ) {
+      const candidate = code;
+      onStatus("Looking for the train…");
+      disposeTabs = findTab(
+        candidate,
+        (c, id) => {
+          const conductor = (peer = { id, destroy: () => {} });
+          mode = "guest";
+          server = c;
+          deadline = setTimeout(() => {
+            if (peer === conductor) fail("The train did not respond.");
+          }, 15000);
+          listen(conductor, c);
+          c.send({ join: { name: profile.name, gear: profile.gear } });
+        },
+        () => {
+          disposeTabs = null;
+          open(request, profile, quick, claim, true);
+        },
+      );
+      return;
+    }
     const p = (peer = request
       ? new Peer(options)
       : new Peer(prefix + code, options));
@@ -124,6 +269,7 @@ export function party({ onState, onStatus, onLost, getMatch }) {
       if (!request) {
         clearTimeout(deadline);
         connecting = false;
+        disposeTabs = station(code, accept);
         onStatus("Room " + code + " · Invite riders before departure");
         return;
       }
@@ -131,6 +277,9 @@ export function party({ onState, onStatus, onLost, getMatch }) {
         reliable: true,
         serialization: "binary",
       }));
+      listen(p, c);
+    });
+    function listen(p, c) {
       let snapshot;
       const lost = () => {
         if (peer === p)
@@ -157,8 +306,9 @@ export function party({ onState, onStatus, onLost, getMatch }) {
         onState(snapshot, p.id);
       });
       c.on("close", lost);
-    });
-    p.on("connection", (c) => {
+    }
+    p.on("connection", accept);
+    function accept(c) {
       if (peer !== p || mode !== "host") {
         c.close();
         return;
@@ -202,7 +352,7 @@ export function party({ onState, onStatus, onLost, getMatch }) {
           getMatch().input(c.peer, d.input);
         }
       });
-    });
+    }
   }
   function announce() {
     if (!connections.size) return;
@@ -249,11 +399,21 @@ export function party({ onState, onStatus, onLost, getMatch }) {
       synced.add(c);
     }
   }
+  window.addEventListener("pagehide", close);
   return {
     open,
     find,
     close,
     sync,
+    get transport() {
+      return !code
+        ? "solo"
+        : server?.local
+          ? "tab"
+          : mode === "host" && [...connections.values()].some((c) => c.local)
+            ? "tab-host"
+            : "webrtc";
+    },
     get guest() {
       return mode === "guest";
     },
@@ -340,6 +500,9 @@ export function railway({ onState, onStatus, onLost }) {
         last = now;
         socket.send(JSON.stringify({ input }));
       }
+    },
+    get transport() {
+      return socket ? "websocket" : "solo";
     },
     get remote() {
       return !!socket;
