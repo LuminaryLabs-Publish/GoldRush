@@ -94,7 +94,23 @@ try {
   await page.goto(url, { waitUntil: "domcontentloaded" });
   await phase("start");
   await snap("01-title");
-  assert((await state()).models >= 500);
+  const title = await state();
+  assert(title.models >= 500);
+  assert(title.graphics.triangles > 1000);
+  if (
+    await page.evaluate(
+      () => matchMedia("(prefers-reduced-motion: no-preference)").matches,
+    )
+  ) {
+    await page.waitForFunction(
+      (t) => GoldRushHost.getState().graphics.titleTime > t + 0.35,
+      title.graphics.titleTime,
+    );
+    const later = await state();
+    assert.equal(later.simulation, title.simulation);
+    assert.equal(later.bank, title.bank);
+    console.log("Mercy Crossing title advanced without ticking the match");
+  }
   await click("play-title");
   await phase("lobby");
   await click("enter-run");

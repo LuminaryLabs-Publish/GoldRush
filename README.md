@@ -4,7 +4,7 @@
 
 Stake a claim. Board at the yellow marker with **E**. Strike gold, decide how much to risk and cash out at a wagon. Press **Q** to find the nearest mine, then use **E** at rails and furnaces. The ledger saves banked gold in this browser on this origin.
 
-Use WASD to walk, Shift to sprint, mouse or arrows to aim, left click or Space to fire and R to reload. Escape pauses solo play. The title has an optional original Gold Rush intro. Settings control sound and rendering quality.
+Use WASD to walk, Shift to sprint, mouse or arrows to aim, left click or Space to fire and R to reload. Escape pauses solo play. The title looks down the live Mercy Crossing main street. Select **Play intro** for the original Gold Rush audio and slap-down entrance. Reduced motion holds the camera and street still. Settings control sound and rendering quality.
 
 ## Deployment
 

@@ -4,7 +4,19 @@
 
 The release contains the playable source, Nexus factories, original game cues, browser assets, release bundle and reproduction tools. GitHub builds the game from the lockfile and uploads only the validated `game/dist` directory. The root copy is a snapshot for static hosting. The workflow builds afresh on each main push.
 
-## Review record
+## Live Mercy Crossing title
+
+This review supersedes the still cover and zero-triangle title measurements from the previous release at `810f8f4`. The title shares the gameplay renderer, world, train and rider factories. Only the title has the display gold, moving crew, angled camera and rolling wheel assemblies. It hides the refinery mesh to keep the approach to the station visible. The lobby restores the train, refineries and camera.
+
+| Review | Observation and change | Check |
+| --- | --- | --- |
+| First view | New detailed batches drew overlapping storefronts at the origin. Initialize instance counts at zero. The lantern and chimney hid the miners and engine. Moved the camera and cleared the sightline. | Compared the street at 1200 × 708, 920 × 580 and 390 × 844. Confirmed the station, mine, crew and gold read separately. |
+| Composition and motion | Reframed tablet and phone views. Added a guarded lamp, irregular reflective nuggets and a separate wheel assembly for the moving train. | Inspected high detail and performance views. Checked the 42-second station loop at 60 samples per second, with the tail clear of the camera before the reset. Reproduced the arrival from Nexus receipts on seeds 1879, 1880 and 1881. |
+| Release | The original Unity cue files, playback code, and slap-down keyframes are unchanged. The retired cover no longer ships in the bundle. | The Chromium title test compares rendered frames and checks the match clock, wealth, replay and quick timing, shot decoding, skip, Escape, mute, reduced motion, fresh voice and lobby entry. The production preview also passed entry, mining, 12-gold extraction, reload and mobile ledger verification. Tested controls at 1200 × 708, 390 × 844, 844 × 390, 768 × 1024 and 320 × 568. |
+
+Motion pauses when the tab is hidden. Reduced motion holds a rendered view. Title rendering is scheduled at up to 30 Hz on hardware and 12 Hz on software to limit idle work. These are scheduling limits. The reviews used Chromium with SwiftShader and make no hardware frame-rate claim.
+
+## Previous release review
 
 | Area | First review | Second review | Third review |
 | --- | --- | --- | --- |
@@ -26,6 +38,7 @@ Use Node 24 in the game directory. Run `npm ci`, `npm run check`, then `npx play
 
 | Check | Command |
 | --- | --- |
+| Local live title, intro and responsive controls | `node tools/proof/title.mjs` with `npm run preview` running |
 | Public claim, wagon and ledger | `npm run proof:public -- --review` |
 | Public mine, rail, assay and permanent upgrade | `npm run proof:public -- --mine --review` |
 | Public heist | `GOLDRUSH_PUBLIC_URL=https://luminarylabs-publish.github.io/GoldRush/ node tools/validation/railway-browsers.mjs --processes --suspend-lobby --heist` |

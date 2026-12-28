@@ -1,3 +1,4 @@
+import { crossing } from "./crossing.js";
 import { district } from "./district.js";
 import { createEngine } from "nexusengine/engine";
 import { defineRuntimeKit } from "nexusengine/runtime-kit";
@@ -17,6 +18,20 @@ export function createFrontier() {
       defineRuntimeKit({
         id: "goldrush.foundry",
         operations: [
+          op(
+            "crossing",
+            {
+              seed: "number",
+              world: "object",
+              camp: "array",
+              wild: "array",
+              cast: "array",
+              works: "array",
+              stop: "string",
+            },
+            { shot: "object" },
+            crossing,
+          ),
           op("tailor", { cast: "array" }, { riders: "array" }, ({ cast }) => ({
             riders: cast
               .filter((a) => a.family === "ranger" || a.family === "bandit")
@@ -76,7 +91,7 @@ export function createFrontier() {
 }
 export async function buildFrontier(engine, source, modelSource, seed = 1879) {
   const sequence = engine.n.sequence;
-  const { valley, district, riders, ...groups } = await sequence.run(
+  const { valley, district, riders, arrival, ...groups } = await sequence.run(
     JSON.parse(source),
     {
       seed,
@@ -88,5 +103,5 @@ export async function buildFrontier(engine, source, modelSource, seed = 1879) {
     const { model } = await factory.run({ recipe });
     models.set(model.id, model);
   }
-  return { models, riders, valley: { ...valley, ...district } };
+  return { models, riders, arrival, valley: { ...valley, ...district } };
 }

@@ -87,12 +87,14 @@ export function surfaceDetail(scene, pack) {
   const furnace = builder();
   for (const s of valley.stations)
     if (s.kind === "refine") kiln(furnace.add, s.x, s.z);
-  scene.add(furnace.mesh());
+  const refineries = furnace.mesh();
+  scene.add(refineries);
   let lastX = Infinity,
     lastZ = Infinity,
     queue = [],
     lastBudget = 0;
-  return (eye, quality, enabled) => {
+  return (eye, quality, enabled, title = false) => {
+    refineries.visible = !title;
     if (!enabled) {
       for (const m of resident.values()) m.visible = false;
       lastX = Infinity;

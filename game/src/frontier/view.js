@@ -1,3 +1,4 @@
+import { arrival } from "./arrival.js";
 import { frameTrial } from "./timing.js";
 import { rider } from "./riders.js";
 import { daylight } from "./light.js";
@@ -63,18 +64,13 @@ export function frontierView(canvas, pack) {
     deposits = new Map();
   const train = new T.Group();
   scene.add(train);
-  for (let [i, id] of [
-    "locomotive-0",
-    "tender-0",
-    "boxcar-0",
-    "boxcar-1",
-    "boxcar-2",
-  ].entries()) {
+  const cars = pack.arrival.consist.map(({ id }, i) => {
     const m = batch.object(id);
     m.rotation.y = Math.PI / 2;
     m.position.z = 15.4 - i * 7.7;
     train.add(m);
-  }
+    return m;
+  });
   const { stamp, wind } = weathering(scene, pack, train);
   const glow = new T.SpriteMaterial({
     map: stamp(1, 1).material.map,
@@ -83,6 +79,19 @@ export function frontierView(canvas, pack) {
     color: 0xffb044,
     transparent: true,
     opacity: 0.51,
+  });
+  const titleStage = arrival(scene, pack, batch, stamp, glow, train, cars);
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let titleTime = 0,
+    lastShot = null,
+    refresh = true,
+    wasTitle = false,
+    nextShot = 0;
+  reduced.addEventListener("change", () => {
+    refresh = true;
+  });
+  document.addEventListener("visibilitychange", () => {
+    refresh = true;
   });
   const mine = galleries(pack, batch, glow),
     details = surfaceDetail(scene, pack);
@@ -209,6 +218,7 @@ export function frontierView(canvas, pack) {
     fps = 0;
   let frozenBackdrop = false;
   function updateResolution() {
+    refresh = true;
     frozenBackdrop = false;
     renderer.setPixelRatio(scale);
     renderer.setSize(innerWidth, innerHeight, false);
@@ -270,34 +280,57 @@ export function frontierView(canvas, pack) {
     tune(menu || paused);
     if (trial.active && (menu || paused))
       trial.sample(me, yaw, scale, software, device, s.phase, true);
-    // The full-bleed cover is opaque. Don't submit a hidden 3D scene.
+    const changed = wasTitle !== title;
+    wasTitle = title;
     if (title) {
+      if (document.hidden) {
+        refresh = true;
+        return;
+      }
+      const now = performance.now();
+      const delta = lastShot === null || refresh ? 0 : (now - lastShot) / 1000;
+      if (!changed && !refresh && now + 0.5 < nextShot) return;
+      const interval = reduced.matches ? 1000 : 1000 / (software ? 12 : 30);
+      nextShot =
+        (changed || refresh || now - nextShot >= interval ? now : nextShot) +
+        interval;
+      refresh = false;
+      lastShot = now;
+      dt = reduced.matches ? 0 : Math.min(0.5, delta);
+      titleTime += dt;
       frozenBackdrop = false;
-      return;
+    } else {
+      if (changed) {
+        titleStage.hide(camera);
+        if (menu) camera.fov = 51;
+        titleTime = 0;
+        lastShot = null;
+        shadowAt = -Infinity;
+      }
+      elapsed += dt;
+      const freeze = software && menu;
+      if (!changed && freeze && frozenBackdrop) return;
+      if (
+        !changed &&
+        menu &&
+        frame > 1 &&
+        frozenBackdrop === freeze &&
+        elapsed - lastMenu < (software ? 0.18 : 0.033)
+      )
+        return;
+      frozenBackdrop = freeze;
+      lastMenu = elapsed;
     }
-    elapsed += dt;
-    // A software renderer can leave the backdrop under a static panel intact.
-    // This keeps lobby and signaling responsive even on a saturated CPU.
-    const freeze = software && menu && !title;
-    if (freeze && frozenBackdrop) return;
-    if (
-      menu &&
-      frame > 1 &&
-      frozenBackdrop === freeze &&
-      elapsed - lastMenu < (software ? 0.18 : 0.033)
-    )
-      return;
-    frozenBackdrop = freeze;
-    lastMenu = elapsed;
+    const clock = title ? titleTime : elapsed;
     frame++;
     let storm =
       s.phase === "run"
         ? clamp(Math.sin(s.time * 0.042 - 1.45) * 1.25, 0, 1)
         : 0;
-    sky.material.uniforms.time.value = elapsed;
+    sky.material.uniforms.time.value = clock;
     sky.material.uniforms.storm.value = storm;
     sun.intensity = 3.75 - storm * 2.15;
-    scene.fog.density = 0.0064 + storm * 0.011;
+    scene.fog.density = title ? 0.015 : 0.0064 + storm * 0.011;
     const ride = s.phase === "ride",
       inField = s.phase === "run" || s.phase === "results";
     const zone = menu ? 0 : me.zone;
@@ -310,8 +343,8 @@ export function frontierView(canvas, pack) {
       sparks.length = 0;
     }
     if (!zone) {
-      if (train.visible) wind(elapsed);
-      sunbeams(elapsed, storm, detail);
+      if (train.visible) wind(clock);
+      sunbeams(clock, storm, detail);
     }
     train.visible = !inField;
     train.position.set(-7, 0.18, ride ? s.time * s.time * 4 : 0);
@@ -401,7 +434,9 @@ export function frontierView(canvas, pack) {
       );
       marker.rotation.y = elapsed * 1.6;
     }
-    if (menu) {
+    if (title) {
+      titleStage.show(camera, clock, dt);
+    } else if (menu) {
       const drift = Math.sin(elapsed * 0.084);
       camera.position.set(-1 + drift * 1.2, 3.15 + drift * 0.36, 31);
       camera.lookAt(-15, 2.1, 5.5);
@@ -445,9 +480,10 @@ export function frontierView(canvas, pack) {
       camera.lookAt(me.x + sn * 10, y + 1.32 - pitch * 9, me.z - cs * 10);
     }
     let fov = aim ? 42 : menu ? 51 : zone ? 64 : 57;
-    camera.fov += (fov - camera.fov) * Math.min(1, dt * 13);
+    if (!title) camera.fov += (fov - camera.fov) * Math.min(1, dt * 13);
     camera.updateProjectionMatrix();
-    mount.visible = menu && s.phase === "lobby" && camera.aspect >= 1.52;
+    mount.visible =
+      !title && menu && s.phase === "lobby" && camera.aspect >= 1.52;
     if (mount.visible) {
       mount.position.copy(camera.position);
       mount.quaternion.copy(camera.quaternion);
@@ -468,7 +504,7 @@ export function frontierView(canvas, pack) {
     }
     sky.position.copy(camera.position);
     dust.position.copy(camera.position);
-    dust.position.x += Math.sin(elapsed * 0.3) * 6;
+    dust.position.x += Math.sin(clock * 0.3) * 6;
     const x = Math.round(camera.position.x / 3) * 3,
       z = Math.round(camera.position.z / 3) * 3;
     sun.position.set(x + 26, 43, z - 64);
@@ -488,10 +524,14 @@ export function frontierView(canvas, pack) {
       groundView(camera, detail);
       batch.update(camera, detail);
     }
-    pages = details(camera.position, detail, !zone);
-    if (!zone && detail && (detail === 2 || elapsed - shadowAt >= 1 / 30)) {
+    pages = details(camera.position, detail, !zone, title);
+    if (
+      !zone &&
+      detail &&
+      (changed || detail === 2 || clock - shadowAt >= 1 / 30)
+    ) {
       renderer.shadowMap.needsUpdate = true;
-      shadowAt = elapsed;
+      shadowAt = clock;
     }
     renderer.render(screen, camera);
     if (trial.active)
@@ -504,6 +544,7 @@ export function frontierView(canvas, pack) {
     trial,
     stats: () => ({
       frame,
+      titleTime: wasTitle ? titleTime : null,
       fps: Math.round(fps * 10) / 10,
       scale,
       software,

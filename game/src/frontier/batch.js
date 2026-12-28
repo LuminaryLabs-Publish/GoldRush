@@ -78,6 +78,9 @@ export function scenery(scene, models, valley) {
       const rock = /^(mesa|spire|boulder|shale|sandstone|gravel)$/.test(family);
       const finish = rock ? (far ? horizon : strata) : material;
       let mesh = new T.InstancedMesh(geometry(id, far), finish, list.length);
+      // Three initializes count to capacity. Fill from zero on the first frame
+      // too, or the identity transforms put every new storefront at the origin.
+      mesh.count = 0;
       mesh.castShadow = !far;
       mesh.receiveShadow = !far;
       mesh.frustumCulled = true;

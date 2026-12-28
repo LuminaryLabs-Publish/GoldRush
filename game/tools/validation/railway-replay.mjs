@@ -9,11 +9,20 @@ import assert from "node:assert/strict";
 const read = (f) => readFileSync("src/kits/frontier/" + f + ".nexus", "utf8");
 for (const seed of [1879, 1880, 1881]) {
   const e = createFrontier();
-  const { models, valley } = await buildFrontier(
+  const { models, valley, arrival } = await buildFrontier(
     e,
     read("Frontier"),
     read("Model"),
     seed,
+  );
+  const production = await e.n.sequence.run(
+    JSON.parse(read("Frontier")),
+    { seed },
+    { record: true },
+  );
+  assert.deepEqual(
+    (await e.n.sequence.reproduce(production.receipt)).outputs.arrival,
+    arrival,
   );
   const actual = new Set(valley.props.map((p) => p.id));
   console.log(

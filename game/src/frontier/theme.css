@@ -949,13 +949,12 @@ meter::-webkit-meter-optimum-value {
   }
 }
 
-/* 1879 title plate. The short entrance plays once without blocking input.
+/* Leave the world visible behind the title. The short entrance plays once without blocking input.
    The replay uses the old 60 Hz GoldSlideIn, RushSlideIn and MainMenu beats. */
 .screen.title {
   background:
-    linear-gradient(90deg, #070c0d70, transparent 58%),
-    linear-gradient(0deg, #0d090978, transparent 28%),
-    #151715 url("./claim.webp") 57% 45% / cover no-repeat;
+    linear-gradient(90deg, #080f13e8, #0b1014ae 26%, transparent 58%),
+    linear-gradient(0deg, #130b0794, transparent 24%, transparent 90%, #351b1017);
   overflow: hidden;
   animation: none;
 }
@@ -1094,9 +1093,8 @@ meter::-webkit-meter-optimum-value {
 @media (max-aspect-ratio: 1/1) {
   .screen.title {
     background:
-      linear-gradient(0deg, #090c0ff7 6%, #0c101374 53%, transparent 78%),
-      linear-gradient(90deg, #0b0e1275, transparent 78%),
-      #121712 url("./claim.webp") 80% top / auto 76% no-repeat;
+      linear-gradient(0deg, #090c0ff7 3%, #1010116b 55%, transparent 79%),
+      linear-gradient(70deg, #0b0e12b8, transparent 78%);
     justify-content: flex-end;
     padding-bottom: 15vh;
   }

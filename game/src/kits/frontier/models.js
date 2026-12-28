@@ -26,7 +26,16 @@ const paints = [
   0x9d3d25, 0x316465, 0xb37a3c, 0x7f372d, 0x69705a, 0xede0b4, 0x45575c,
   0x9e612c,
 ];
-export function shape({ recipe: { family: f, v, seed } }) {
+export function shape({ recipe }) {
+  return { parts: assemble(recipe).parts };
+}
+// A moving train shares the baked body recipe but drives its wheels separately.
+export function rollingCar(recipe) {
+  const { parts, axles } = assemble(recipe, true);
+  return { id: recipe.id, parts, axles };
+}
+function assemble({ family: f, v, seed }, rolling = false) {
+  const axles = [];
   const r = random(seed),
     parts = [],
     q = v % 3,
@@ -286,14 +295,21 @@ export function shape({ recipe: { family: f, v, seed } }) {
     B(pine, 0, Y, 0, L, 0.34, W);
     for (let sign of [-1, 1]) {
       let n = train ? 4 : 2;
-      for (let k = 0; k < n; k++)
-        wheel(
-          (k / (n - 1) - 0.5) * L * 0.69,
-          Y * 0.51,
-          sign * (W / 2 + 0.03),
-          Y,
+      for (let k = 0; k < n; k++) {
+        const along = (k / (n - 1) - 0.5) * L * 0.69;
+        if (rolling && train) axles.push([along, sign * 0.85]);
+        else wheel(along, Y * 0.51, sign * (W / 2 + 0.03), Y);
+      }
+      if (train)
+        B(
+          steel,
+          0,
+          0.48,
+          sign * (rolling ? 1.01 : W / 2 + 0.15),
+          L * 0.78,
+          0.14,
+          0.08,
         );
-      if (train) B(steel, 0, 0.48, sign * (W / 2 + 0.15), L * 0.78, 0.14, 0.08);
     }
     if (engine) {
       C(iron, -0.67, 2.14, 0, 1.95, L * 0.67, 1.95, 0, 0, Math.PI / 2);
@@ -816,7 +832,7 @@ export function shape({ recipe: { family: f, v, seed } }) {
       else B(brass, 0, H * 0.72, D / 2, 0.12, 0.14, 0.064);
     }
   }
-  return { parts };
+  return { parts, axles };
 }
 export function finish({ parts, recipe }) {
   return { model: { ...recipe, parts, lod: parts.filter((x) => !x[11]) } };

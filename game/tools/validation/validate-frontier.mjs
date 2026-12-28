@@ -15,7 +15,56 @@ const engine = createFrontier(),
   doc = (name) => read("src/kits/frontier/" + name + ".nexus");
 const source = doc("Frontier"),
   model = doc("Model");
-const { models, valley, riders } = await buildFrontier(engine, source, model);
+const { models, valley, riders, arrival } = await buildFrontier(
+  engine,
+  source,
+  model,
+);
+import { locomotiveZ } from "../../src/kits/frontier/crossing.js";
+assert.equal(arrival.stop, "Mercy Crossing");
+assert.equal(arrival.railX, -7);
+assert.equal(arrival.flakes.length, 66);
+assert(arrival.flakes.flat().every(Number.isFinite));
+for (const model of [
+  arrival.table,
+  arrival.claim,
+  arrival.lantern,
+  ...arrival.miners,
+])
+  assert(models.has(model), model);
+assert(arrival.miners.every((id) => riders.some((r) => r.id === id)));
+assert.equal(arrival.consist.length, 5);
+for (const car of arrival.consist) {
+  assert(models.has(car.id));
+  assert.equal(car.axles.length, 8);
+  assert(
+    car.axles.every(
+      ([along, cross]) => Number.isFinite(along) && Math.abs(cross) === 0.85,
+    ),
+  );
+  assert(
+    car.parts.length > 0 && car.parts.length < models.get(car.id).parts.length,
+  );
+}
+assert.equal(locomotiveZ(0), locomotiveZ(42));
+let wraps = 0;
+for (let step = 1; step <= 42 * 60; step++) {
+  const z = locomotiveZ(step / 60),
+    last = locomotiveZ((step - 1) / 60);
+  if (z < last) {
+    wraps++;
+    // Only wrap once the rear car has passed behind the camera.
+    assert(last - 6 - 4 * 7.7 - 3.7 > arrival.eye[2]);
+    assert(z < -125);
+  } else assert(z - last <= 0.10001);
+}
+assert.equal(wraps, 1);
+assert.equal(locomotiveZ(5), locomotiveZ(9));
+console.log(
+  "Arrival",
+  arrival.stop,
+  "complete train cycle, two riders and assay table",
+);
 assert.equal(valley.spans.length, 96);
 for (const [i, span] of valley.spans.entries()) {
   assert.equal(span.length, 11);

@@ -9,7 +9,8 @@
     {"id":"cast","use":"rush.roster","bind":{"seed":"input.seed","families":{"value":["ranger","bandit","revolver","carbine","pick","satchel"]},"count":{"value":6}}},
     {"id":"tailor","use":"rush.tailor","bind":{"cast":"cast.models"}},
     {"id":"valley","use":"rush.layout","bind":{"seed":"input.seed","groups":{"value":["town","works","camp","wild"]}}},
+    {"id":"arrival","use":"rush.crossing","bind":{"seed":"input.seed","world":"valley.world","camp":"camp.models","wild":"wild.models","cast":"cast.models","works":"works.models","stop":{"value":"Mercy Crossing"}}},
     {"id":"district","use":"rush.district","bind":{"seed":"input.seed","world":"valley.world"}}
   ],
-  "outputs":{"town":"town.models","works":"works.models","camp":"camp.models","wild":"wild.models","cast":"cast.models","valley":"valley.world","district":"district.district","riders":"tailor.riders"}
+  "outputs":{"arrival":"arrival.shot","town":"town.models","works":"works.models","camp":"camp.models","wild":"wild.models","cast":"cast.models","valley":"valley.world","district":"district.district","riders":"tailor.riders"}
 }
