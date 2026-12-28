@@ -4,6 +4,17 @@
 
 The release contains the playable source, Nexus factories, original game cues, browser assets, release bundle and reproduction tools. GitHub builds the game from the lockfile and uploads only the validated `game/dist` directory. The root copy is a snapshot for static hosting. The workflow builds afresh on each main push.
 
+## Production validation of 9d229a1
+
+Three review passes covered the source, a clean rebuild and the live game. The [Pages run](https://github.com/LuminaryLabs-Publish/GoldRush/actions/runs/52214845541) passed its deployment and browser checks. The broader production review remains open.
+
+| Area | Result | Remaining check |
+| --- | --- | --- |
+| Progression | The live Mother Lode run paid 37 gold plus an 8-gold refining bonus. Buying the steel pick left 10 banked and 45 lifetime gold after reload. | A refused save showed a successful purchase that disappeared on reload. A damaged history could prevent the ledger from opening. Verify recovery and the displayed balance in both cases. |
+| Multiplayer | The Pages test completed a 12-gold heist. In two local WebRTC runs both clients agreed on the payout, but the eliminated rider still saw the winner at zero. | Compare both final scoreboards and both saved balances. Two separate public attempts from a restricted network timed out. Repeat across independent networks and test sustained public capacity. |
+| Engine and factories | The locked Nexus (Monarch) Engine revision `ca2a258` reports package version `0.0.5`. The separate `0.0.7` trial at `7f5f012` passed the local title and mine route. The release retains the locked revision. | Check the runtime revision directly. Reordering two cast families in a test copy swapped rider roles without failing validation. Verify the rendered roles as well as the model counts. |
+| Presentation | The title, original audio cues and animated entrance passed. Compact layouts could obscure a strike or leave the pause control looking blank. | Recheck controls during play, visual detail on target devices and 60 FPS on a physical desktop GPU. The software renderer cannot qualify that target. |
+
 ## Live Mercy Crossing title
 
 This review supersedes the still cover and zero-triangle title measurements from the previous release at `810f8f4`. The title shares the gameplay renderer, world, train and rider factories. Only the title has the display gold, moving crew, angled camera and rolling wheel assemblies. It hides the refinery mesh to keep the approach to the station visible. The lobby restores the train, refineries and camera.
