@@ -2,6 +2,11 @@ import * as T from "three";
 import { meshData, surface } from "./geometry.js";
 export function scenery(scene, models, valley) {
   const material = surface(),
+    strata = surface("rock"),
+    horizon = new T.MeshLambertMaterial({
+      vertexColors: true,
+      flatShading: true,
+    }),
     cache = new Map(),
     batches = new Map(),
     labels = [];
@@ -70,14 +75,17 @@ export function scenery(scene, models, valley) {
           ? 70
           : 140;
     const make = (far) => {
-      let mesh = new T.InstancedMesh(geometry(id, far), material, list.length);
+      const rock = /^(mesa|spire|boulder|shale|sandstone|gravel)$/.test(family);
+      const finish = rock ? (far ? horizon : strata) : material;
+      let mesh = new T.InstancedMesh(geometry(id, far), finish, list.length);
       mesh.castShadow = !far;
       mesh.receiveShadow = !far;
       mesh.frustumCulled = true;
       scene.add(mesh);
       return mesh;
     };
-    items.push({ list, near: make(false), far: make(true), max });
+    // Build detailed buffers only for families that actually enter the near band.
+    items.push({ list, make, near: null, far: make(true), max });
   }
   let prev = new T.Vector3(1e5, 0, 0),
     dir = new T.Vector3(),
@@ -108,30 +116,35 @@ export function scenery(scene, models, valley) {
     prior.copy(dir);
     for (let m of labels)
       m.visible = m.position.distanceToSquared(prev) < 70 ** 2;
-    for (const { list, near, far, max: limit } of items) {
+    for (const item of items) {
+      const { list, far, max: limit } = item;
       const max =
         limit === 450
           ? limit
           : limit * (detail === 0 ? 0.64 : detail === 2 ? 1.22 : 1);
-      near.count = far.count = 0;
+      if (item.near) item.near.count = 0;
+      far.count = 0;
       for (const p of list) {
         let dx = p.x - prev.x,
           dz = p.z - prev.z,
           d = dx * dx + dz * dz;
         if (d > max * max || dx * dir.x + dz * dir.z < -(max === 450 ? 50 : 12))
           continue;
-        if (limit !== 450) {
-          const shape = near.geometry.boundingSphere;
+        {
+          const shape = (item.near || far).geometry.boundingSphere;
           sphere.center.copy(shape.center).applyMatrix4(p.matrix);
           // Padding covers motion between coarse updates and adjacent shadow casters.
           sphere.radius = shape.radius * p.s + 6 + 0.115 * Math.sqrt(d);
           if (!frustum.intersectsSphere(sphere)) continue;
         }
         const mesh =
-          d < (detail === 0 ? 21 : detail === 2 ? 53 : 36) ** 2 ? near : far;
+          d < (detail === 0 ? 21 : detail === 2 ? 53 : 36) ** 2
+            ? (item.near ??= item.make(false))
+            : far;
         mesh.setMatrixAt(mesh.count++, p.matrix);
       }
-      for (let mesh of [near, far]) {
+      for (let mesh of [item.near, far]) {
+        if (!mesh) continue;
         mesh.visible = !!mesh.count;
         if (mesh.visible) {
           mesh.instanceMatrix.needsUpdate = true;

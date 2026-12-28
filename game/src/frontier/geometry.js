@@ -2,11 +2,32 @@ import { patina } from "./light.js";
 import * as T from "three";
 import { random } from "../kits/frontier/models.js";
 import { ground, towns } from "../kits/frontier/valley.js";
+function sandstone(sides, levels) {
+  const shape = new T.CylinderGeometry(0.33, 0.56, 1, sides, levels);
+  const p = shape.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i),
+      a = Math.atan2(x, z);
+    const lip = y < -0.3 ? 1.34 : y < 0.16 ? 0.9 : y < 0.45 ? 0.92 : 1.03;
+    const radius =
+      lip * (1 + 0.095 * Math.sin(a * 5 + 0.7) + 0.068 * Math.cos(a * 3 - 0.2));
+    const ripple =
+      (Math.abs(x) + Math.abs(z)) *
+      (0.034 * Math.sin(4 * a) + 0.011 * Math.cos(7 * a));
+    p.setXYZ(i, x * radius, y + ripple, z * radius);
+  }
+  shape.computeVertexNormals();
+  return shape;
+}
 const cheap = {
+  butte: sandstone(8, 3),
   stone: new T.IcosahedronGeometry(0.5),
   round: new T.CylinderGeometry(0.5, 0.5, 1, 6),
 };
 const base = {
+  butte: sandstone(17, 8),
   box: new T.BoxGeometry(),
   beam: new T.BoxGeometry(),
   round: new T.CylinderGeometry(0.5, 0.5, 1, 12),
@@ -60,7 +81,10 @@ export function meshData(parts, low = false) {
       }
       v.applyMatrix4(matrix);
       pos.push(v.x, v.y, v.z);
-      const ao = 0.78 + 0.22 * Math.min(1, Math.max(0, v.y * 1.9));
+      const ao =
+        type === "butte"
+          ? 0.87 + 0.13 * Math.sin(v.y * 2.27) + 0.06 * Math.sin(v.y * 0.39)
+          : 0.78 + 0.22 * Math.min(1, Math.max(0, v.y * 1.9));
       v.fromBufferAttribute(g.attributes.normal, idx)
         .applyMatrix3(n)
         .normalize();
@@ -220,8 +244,8 @@ export function landscape(scene, valley, models) {
       positions = [],
       indices = [],
       tint = [];
-    for (let i = 0; i <= 1040; i++) {
-      const a = (i * Math.PI) / 520,
+    for (let i = 0; i <= 520; i++) {
+      const a = (i * Math.PI) / 260,
         D = 292 + j * 52,
         h =
           24 +
@@ -314,9 +338,14 @@ export function landscape(scene, valley, models) {
       rand() * 0.06,
       0,
     ]);
-  const track = new T.Mesh(meshData(rails), surface());
-  track.receiveShadow = true;
-  scene.add(track);
+  const wood = surface();
+  const strips = [rails.splice(0, 2)];
+  while (rails.length) strips.push(rails.splice(0, 48));
+  for (const strip of strips) {
+    const track = new T.Mesh(meshData(strip), wood);
+    track.receiveShadow = true;
+    scene.add(track);
+  }
   return groundView;
 }
 export function heavens(scene) {

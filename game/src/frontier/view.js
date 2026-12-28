@@ -149,7 +149,7 @@ export function frontierView(canvas, pack) {
       });
     }
   }
-  const portrait = rider(pack.riders[0]);
+  const portrait = rider(pack.riders[0], software);
   const mount = new T.Group();
   scene.add(mount);
   mount.add(portrait.group);

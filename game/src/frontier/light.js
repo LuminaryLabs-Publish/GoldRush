@@ -110,6 +110,12 @@ export function patina(material, kind = "wood") {
         "#include <begin_vertex>",
         "#include <begin_vertex>\nlocalP=position; localN=normal;",
       );
+    if (kind === "ground") {
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <aomap_fragment>",
+        "#include <aomap_fragment>\n#ifdef USE_AOMAP\nreflectedLight.directDiffuse*=mix(vec3(.27,.42,.59),vec3(1.),ambientOcclusion);\n#endif",
+      );
+    }
     s.fragmentShader =
       "varying vec3 localP; varying vec3 localN; uniform sampler2D strikeGrain,substrateMap;\n" +
       s.fragmentShader

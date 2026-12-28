@@ -486,22 +486,47 @@ export function shape({ recipe: { family: f, v, seed } }) {
           : f === "gold"
             ? 0.95
             : 1.8;
-    for (let i = 0; i < (tall ? 8 : 4 + q); i++) {
-      let k = i ? 0.32 + 0.55 * r() : 1;
-      S(
-        [0x9f5435, 0xb0613c, 0x7f4232, 0xcb7544, 0xac6846][i % 5],
-        i ? (r() - 0.5) * W : 0,
-        H * 0.26 * k,
-        i ? (r() - 0.5) * W : 0,
-        W * a * k,
-        H * h * k,
-        W * k * (0.6 + r() * 0.47),
-        0.24 * r(),
-        r() * 3,
-        0.19 * r(),
-        i > 3 ? 1 : 0,
-      );
-    }
+    if (tall) {
+      // Each ledge is rooted below the terrain. Separate strata overlap at
+      // the shoulder so that the silhouette stays continuous at both LODs.
+      const height = H * h * (0.74 + r() * 0.35);
+      for (let i = 0; i < (f === "spire" ? 3 : 6); i++) {
+        const k = i ? 0.4 + 0.45 * r() : 1;
+        const spread = f === "spire" ? 0.52 : 0.78;
+        const x = i ? (r() - 0.5) * W * spread : 0,
+          z = i ? (r() - 0.5) * W * spread : 0;
+        add(
+          "butte",
+          [0xa8674b, 0x995441, 0xb66845, 0x895341][i % 4],
+          x,
+          height * k * 0.5 - 2,
+          z,
+          W * a * (i ? 0.5 : 0.94),
+          height * k,
+          W * k * (0.61 + 0.29 * r()),
+          0,
+          r() * 3,
+          0,
+          i > 1 ? 1 : 0,
+        );
+      }
+    } else
+      for (let i = 0; i < 4 + q; i++) {
+        let k = i ? 0.32 + 0.55 * r() : 1;
+        S(
+          [0x9f5435, 0xb0613c, 0x7f4232, 0xcb7544, 0xac6846][i % 5],
+          i ? (r() - 0.5) * W : 0,
+          H * 0.26 * k,
+          i ? (r() - 0.5) * W : 0,
+          W * a * k,
+          H * h * k,
+          W * k * (0.6 + r() * 0.47),
+          0.24 * r(),
+          r() * 3,
+          0.19 * r(),
+          i > 3 ? 1 : 0,
+        );
+      }
     if (f === "gold") {
       // Break up the vein with irregular inclusions and flakes at the base.
       for (let n = 0; n < 21; n++) {
