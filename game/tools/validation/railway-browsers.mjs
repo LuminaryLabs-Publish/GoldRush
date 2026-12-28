@@ -12,7 +12,7 @@ if (process.env.LOCAL_TURN_USER) {
   assert.equal(url.hostname, "127.0.0.1");
   assert(url.searchParams.has("relay") && process.env.LOCAL_TURN_CREDENTIAL);
 }
-const b = await chromium.launch({
+const config = {
   executablePath: process.env.CHROMIUM_PATH,
   args: [
     ...(process.env.LOCAL_TURN_USER
@@ -24,9 +24,16 @@ const b = await chromium.launch({
     "--disable-renderer-backgrounding",
     "--disable-backgrounding-occluded-windows",
   ],
-});
+};
+const b = await chromium.launch(config);
+let other;
 try {
   const tabs = process.argv.includes("--tabs");
+  if (!tabs && process.argv.includes("--processes")) {
+    other = await chromium.launch(config);
+    console.log("Two independent Chromium processes");
+  }
+
   const shared = tabs
     ? await b.newContext({ viewport: { width: 480, height: 360 } })
     : null;
@@ -34,7 +41,9 @@ try {
     [0, 1].map(async (i) => {
       const page = shared
         ? await shared.newPage()
-        : await b.newPage({ viewport: { width: 480, height: 360 } });
+        : await (i && other ? other : b).newPage({
+            viewport: { width: 480, height: 360 },
+          });
       page.setDefaultTimeout(120000);
       page.on("pageerror", (e) => {
         console.error("page", i, e.message);
@@ -124,6 +133,8 @@ try {
   );
   const connection = (await state(guest)).transport;
   console.log("Guest transport", connection);
+  if (other)
+    assert.notEqual(pages[0].context().browser(), pages[1].context().browser());
   if (tabs) assert.equal(connection, "tab");
   else
     assert.equal(
@@ -307,5 +318,5 @@ try {
   }
   assert.deepEqual(errors, []);
 } finally {
-  await b.close();
+  await Promise.all([b.close(), other?.close()]);
 }
