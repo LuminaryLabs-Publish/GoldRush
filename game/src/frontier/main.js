@@ -131,7 +131,9 @@ const btn = (act, label, cls = "") =>
   '">' +
   label +
   "</button>";
+let introTimer;
 function skipIntro() {
+  clearTimeout(introTimer);
   const main = app.querySelector(".reel");
   if (!main) return;
   main.classList.remove("reel");
@@ -300,7 +302,7 @@ app.addEventListener("click", (e) => {
     main.classList.add("reel");
     main.querySelector(".replay").textContent = "Skip intro";
     audio.beginIntro(true);
-    setTimeout(() => {
+    introTimer = setTimeout(() => {
       if (main.isConnected) skipIntro();
     }, 17950);
     return;

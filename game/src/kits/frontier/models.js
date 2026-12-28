@@ -75,6 +75,80 @@ export function shape({ recipe: { family: f, v, seed } }) {
     const face = d / 2,
       trim = v % 2 ? cream : oak;
     B(p, 0, H / 2, 0, w, H, d);
+    // Mortised boardwalks, roof returns and shadowed porch interiors.
+    B(0x392724, 0, 1.59, face + 0.038, w - 0.31, 2.65, 0.044);
+    for (let i = 0; i < 15; i++) {
+      const dx = ((i - 7) * w) / 15;
+      B(
+        i % 3 === 1 ? 0x95683f : 0x87552f,
+        dx,
+        0.26,
+        face + 0.92,
+        w / 15 - 0.017,
+        0.059,
+        1.87,
+        0,
+        0,
+        0,
+        1,
+      );
+      if (i % 2 === 0)
+        B(pine, dx, 2.916, face + 1.02, 0.109, 0.158, 2.14, 0.127, 0, 0, 1);
+    }
+    for (const sign of [-1, 1]) {
+      B(0x543722, sign * (w * 0.5 - 0.12), H + 0.23, 0, 0.19, 0.18, d + 0.47);
+      for (const j of [-1, 1]) {
+        const z = j * d * 0.224;
+        B(0x261e1b, sign * (w * 0.5 + 0.055), 1.58, z, 0.12, 1.57, 1.08);
+        for (let k = -2; k <= 2; k++)
+          B(
+            0x73523a,
+            sign * (w * 0.5 + 0.14),
+            1.58 + k * 0.291,
+            z,
+            0.091,
+            0.188,
+            1.24,
+            0,
+            0,
+            0.16 * sign,
+            1,
+          );
+        B(oak, sign * (w * 0.5 + 0.15), 0.785, z, 0.29, 0.125, 1.42);
+      }
+    }
+    if (v % 3 !== 0) {
+      const stripe = [0x704538, 0x344744, 0x784334][v % 3];
+      for (let i = 0; i < 13; i++) {
+        const band = i % 2 ? stripe : 0xc5b285;
+        B(
+          band,
+          ((i - 6) * (w + 0.42)) / 13,
+          3.158,
+          face + 0.88,
+          (w + 0.43) / 13,
+          0.068,
+          2.065,
+          0.13,
+          0,
+          0,
+          1,
+        );
+        B(
+          band,
+          ((i - 6) * (w + 0.42)) / 13,
+          2.86,
+          face + 1.918,
+          (w + 0.43) / 13,
+          0.355,
+          0.046,
+          0.035,
+          0,
+          0,
+          1,
+        );
+      }
+    }
     B(timber, 0, 0.11, face + 0.76, w + 0.42, 0.28, 1.95);
     B(iron, 0, H + 0.1, 0, w + 0.48, 0.21, d + 0.4);
     for (let y = 0.4; y < H; y += 0.27)
@@ -107,6 +181,66 @@ export function shape({ recipe: { family: f, v, seed } }) {
         B(trim, x, y, z + 0.15, 0.055, door ? 2.45 : 1.43, 0.06, 0, 0, 0, 1);
         B(trim, x, y + 0.12, z + 0.15, 1.32, 0.06, 0.06, 0, 0, 0, 1);
         B(trim, x, y - 0.85, z + 0.1, 1.69, 0.11, 0.23, 0, 0, 0, 1);
+        if (door) {
+          for (let k of [-1, 1]) {
+            B(
+              timber,
+              x,
+              y + k * 0.57,
+              z + 0.157,
+              1.15,
+              0.88,
+              0.038,
+              0,
+              0,
+              0,
+              1,
+            );
+            B(
+              iron,
+              x - 0.51,
+              y + k * 0.91,
+              z + 0.195,
+              0.32,
+              0.073,
+              0.03,
+              0,
+              0,
+              0,
+              1,
+            );
+          }
+          S(
+            brass,
+            x + 0.44,
+            y - 0.22,
+            z + 0.245,
+            0.093,
+            0.1,
+            0.105,
+            0,
+            0,
+            0,
+            1,
+          );
+        } else
+          for (let side of [-1, 1]) {
+            const offset = x + side * 0.584;
+            B(pine, offset, y, z + 0.153, 0.034, 1.43, 0.058, 0, 0, 0, 1);
+            B(
+              0x312524,
+              x + side * 0.29,
+              y + 0.54,
+              z + 0.14,
+              0.49,
+              0.06,
+              0.038,
+              0,
+              0,
+              0,
+              1,
+            );
+          }
         if (!door)
           B(
             0xf9b35e,
@@ -368,6 +502,27 @@ export function shape({ recipe: { family: f, v, seed } }) {
         i > 3 ? 1 : 0,
       );
     }
+    if (f === "gold") {
+      // Break up the vein with irregular inclusions and flakes at the base.
+      for (let n = 0; n < 21; n++) {
+        const t = n * 2.39996;
+        const h = 0.1 + r() * 0.62,
+          rad = 0.66 - 0.25 * h + 0.08 * r();
+        S(
+          n % 4 ? 0xeaaa32 : 0xffd678,
+          Math.cos(t) * rad,
+          h,
+          Math.sin(t) * rad,
+          0.068 + r() * 0.16,
+          0.093 + r() * 0.14,
+          0.066 + r() * 0.16,
+          t,
+          r(),
+          0.3,
+          1,
+        );
+      }
+    }
     if (f === "gold")
       for (let i = 0; i < 12; i++) {
         let t = i * 2.4;
@@ -376,9 +531,9 @@ export function shape({ recipe: { family: f, v, seed } }) {
           Math.sin(t) * 0.52,
           0.61 + r() * 0.34,
           Math.cos(t) * 0.56,
-          0.23,
-          0.46,
-          0.24,
+          0.15 + r() * 0.16,
+          0.22 + r() * 0.3,
+          0.14 + r() * 0.14,
           0.4,
           t,
           0.31,

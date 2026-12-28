@@ -127,22 +127,47 @@ export function district({ seed, world }) {
       k = a + "," + b;
     if (!pages.has(k))
       pages.set(k, { x: a * 24 + 12, z: b * 24 + 12, items: [] });
-    pages
-      .get(k)
-      .items.push({
-        seed: Math.floor(r() * 2 ** 30),
-        x,
-        z,
-        y: ground(x, z),
-        size: prop.s,
-        kind: /boulder|shale|sandstone|gravel/.test(family)
-          ? 0
-          : /grass|sage|yucca/.test(family)
-            ? 1
-            : 2,
-      });
+    pages.get(k).items.push({
+      seed: Math.floor(r() * 2 ** 30),
+      x,
+      z,
+      y: ground(x, z),
+      size: prop.s,
+      kind: /boulder|shale|sandstone|gravel/.test(family)
+        ? 0
+        : /grass|sage|yucca/.test(family)
+          ? 1
+          : 2,
+    });
   }
-  return { district: { shafts, stations, pages: Array.from(pages.values()) } };
+  // The district factory joins adjacent insulators using the mast heights
+  // from the matching telegraph model recipe. No floating skyline endpoints.
+  const poles = world.props
+    .filter((p) => p.id.startsWith("telegraph-"))
+    .sort((a, b) => a.z - b.z);
+  const spans = [];
+  const mount = (p) =>
+    p.y + 7 * (1 + Number(p.id.split("-")[1]) * 0.055) * p.s + 0.23;
+  for (let i = 1; i < poles.length; i++) {
+    const a = poles[i - 1],
+      b = poles[i];
+    for (const side of [-1.3, -0.84, 0.84, 1.3]) {
+      const sag = 0.34 + 0.24 * r();
+      const chain = [];
+      for (let j = 0; j <= 10; j++) {
+        const u = j / 10;
+        chain.push([
+          (1 - u) * a.x + u * b.x + side,
+          (1 - u) * mount(a) + u * mount(b) - sag * 4 * u * (1 - u),
+          (1 - u) * a.z + u * b.z,
+        ]);
+      }
+      spans.push(chain);
+    }
+  }
+  return {
+    district: { shafts, stations, spans, pages: Array.from(pages.values()) },
+  };
 }
 
 // Structural parts in local coordinates. Distinct blades, mineral flakes, twigs

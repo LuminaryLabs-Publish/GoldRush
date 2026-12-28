@@ -50,7 +50,15 @@ export function meshData(parts, low = false) {
     for (let i = 0; i < (g.index?.count ?? count); i++)
       indices.push(offset + (g.index ? g.index.array[i] : i));
     for (let idx = 0; idx < count; idx++) {
-      v.fromBufferAttribute(g.attributes.position, idx).applyMatrix4(matrix);
+      v.fromBufferAttribute(g.attributes.position, idx);
+      if (type === "stone") {
+        // Displace in object space so duplicated face vertices remain welded.
+        const e =
+          0.15 * Math.sin(9 * v.x + 2 * x + 7 * v.z) * Math.cos(12 * v.y + z);
+        v.multiplyScalar(1 + e);
+        v.y += 0.061 * Math.sin(11 * v.z + 5 * v.x + 3 * y);
+      }
+      v.applyMatrix4(matrix);
       pos.push(v.x, v.y, v.z);
       const ao = 0.78 + 0.22 * Math.min(1, Math.max(0, v.y * 1.9));
       v.fromBufferAttribute(g.attributes.normal, idx)
@@ -246,6 +254,23 @@ export function landscape(scene, valley, models) {
       ),
     );
   }
+  const wires = [];
+  for (const span of valley.spans) {
+    for (let i = 1; i < span.length; i++)
+      wires.push(...span[i - 1], ...span[i]);
+  }
+  const copper = new T.BufferGeometry();
+  copper.setAttribute("position", new T.Float32BufferAttribute(wires, 3));
+  scene.add(
+    new T.LineSegments(
+      copper,
+      new T.LineBasicMaterial({
+        color: 0x2c201e,
+        transparent: true,
+        opacity: 0.64,
+      }),
+    ),
+  );
   const rails = [];
   for (let i = -1; i <= 1; i += 2) {
     rails.push([

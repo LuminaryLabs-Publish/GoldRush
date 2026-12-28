@@ -41,7 +41,7 @@ export function frontierView(canvas, pack) {
   const sky = heavens(scene),
     sunbeams = daylight(scene);
   scene.fog = new T.FogExp2(0xe4b68e, 0.0066);
-  scene.add(new T.HemisphereLight(0xc5dcec, 0xb6886d, 1.51));
+  scene.add(new T.HemisphereLight(0xc5dcec, 0xb6886d, 1.79));
   const sun = new T.DirectionalLight(0xffdfab, 3.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
@@ -444,7 +444,7 @@ export function frontierView(canvas, pack) {
       );
       camera.lookAt(me.x + sn * 10, y + 1.32 - pitch * 9, me.z - cs * 10);
     }
-    let fov = aim ? 42 : menu ? 51 : 63;
+    let fov = aim ? 42 : menu ? 51 : zone ? 64 : 57;
     camera.fov += (fov - camera.fov) * Math.min(1, dt * 13);
     camera.updateProjectionMatrix();
     mount.visible = menu && s.phase === "lobby" && camera.aspect >= 1.52;
@@ -460,6 +460,11 @@ export function frontierView(canvas, pack) {
       portrait.group.rotation.y = -0.51;
       portrait.animate(preview, dt, elapsed, false, true);
       keyLight.position.x = portrait.group.position.x - 0.48;
+    }
+    if (marker.visible) {
+      const distance = camera.position.distanceTo(marker.position);
+      marker.visible = distance > 2.4;
+      marker.scale.setScalar(Math.min(1, distance / 9));
     }
     sky.position.copy(camera.position);
     dust.position.copy(camera.position);

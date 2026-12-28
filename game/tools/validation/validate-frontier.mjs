@@ -16,6 +16,13 @@ const engine = createFrontier(),
 const source = doc("Frontier"),
   model = doc("Model");
 const { models, valley, riders } = await buildFrontier(engine, source, model);
+assert.equal(valley.spans.length, 96);
+for (const [i, span] of valley.spans.entries()) {
+  assert.equal(span.length, 11);
+  assert(span.flat().every(Number.isFinite));
+  assert(span[5][1] < (span[0][1] + span[10][1]) / 2);
+  if (i >= 4) assert.deepEqual(valley.spans[i - 4][10], span[0]);
+}
 const shapes = new Set(),
   families = new Set();
 let parts = 0,

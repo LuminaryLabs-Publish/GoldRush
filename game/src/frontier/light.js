@@ -74,7 +74,7 @@ const relief = `
  vec3 tx=cross(sy,normal), ty=cross(normal,sx);
  float area=dot(sx,tx);
  vec3 slope=sign(area)*(dFdx(reliefHeight)*tx+dFdy(reliefHeight)*ty);
- normal=normalize(normal-slope/max(.000001,abs(area)));
+ normal=normalize(normal-clamp(slope/max(.000001,abs(area)),vec3(-.44),vec3(.44)));
 `;
 const finish = {
   wood: `
@@ -82,20 +82,20 @@ const finish = {
   float paint=smoothstep(.01,.055,diffuseColor.r)*(1.-goldMask);
   diffuseColor.rgb*=mix(vec3(1.),clamp(.095+board*board*3.52,.21,1.71),paint);
   diffuseColor.rgb*=.60+.40*smoothstep(-.1,.94,localP.y);
-  float reliefHeight=board.g*.015*paint;`,
+  float reliefHeight=board.g*.009*paint;`,
   rock: `
   vec3 w=cut*cut;w*=w;w/=max(.0001,dot(w,vec3(1.)));
   vec3 q=localP*.255;
   vec3 mineral=texture2D(substrateMap,q.zy).rgb*w.x+texture2D(substrateMap,q.xz).rgb*w.y+texture2D(substrateMap,q.xy).rgb*w.z;
   diffuseColor.rgb*=clamp(.085+mineral*mineral*vec3(6.6,8.2,9.5),.14,2.32);
-  float reliefHeight=mineral.g*.165;`,
+  float reliefHeight=mineral.g*.072;`,
   ground: `
   vec2 uvP=localP.xz*.198;
   vec3 clay=texture2D(substrateMap,uvP).rgb;
   vec3 grit=texture2D(substrateMap,vec2(-uvP.y,uvP.x)*.437+.337).rgb;
   vec3 earth=mix(clay,grit,.24+.26*worn.r);
   diffuseColor.rgb*=clamp(.09+earth*earth*vec3(1.55,3.14,5.16),.16,1.74);
-  float reliefHeight=earth.g*.082;`,
+  float reliefHeight=earth.g*.044;`,
 };
 
 export function patina(material, kind = "wood") {
